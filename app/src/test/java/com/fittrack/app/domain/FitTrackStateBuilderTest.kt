@@ -1,0 +1,63 @@
+package com.fittrack.app.domain
+
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FitTrackStateBuilderTest {
+    private val today = LocalDate.of(2026, 11, 22)
+    private val goal = 8_000
+    private val historyStart = today.minusDays(10)
+    private val schedule = WeeklySchedule.EMPTY.withType(today.dayOfWeek.value, DayType.REST)
+
+    @Test
+    fun todayStateExposesStepsStatusCaloriesAndStreaks() {
+        val records = listOf(
+            DayRecord(today.minusDays(1), goal, TrackingStatus.OK),
+            DayRecord(today, 4_000, TrackingStatus.OK)
+        )
+        val state = FitTrackStateBuilder.build(
+            records = records,
+            schedule = schedule,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 0
+        )
+        assertEquals(4_000, state.steps)
+        assertEquals(DayStatus.PENDING, state.status)
+        assertEquals(DayType.REST, state.dayType)
+        assertEquals(140.0, state.estimatedKcal, 0.0001)
+        assertEquals(1, state.currentStreak)
+        assertEquals(1, state.longestStreak)
+    }
+
+    @Test
+    fun longestStreakKeepsTheStoredHighWaterMark() {
+        val state = FitTrackStateBuilder.build(
+            records = listOf(DayRecord(today, goal, TrackingStatus.OK)),
+            schedule = schedule,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 9
+        )
+        assertEquals(9, state.longestStreak)
+        assertEquals(DayStatus.COMPLETED, state.status)
+    }
+
+    @Test
+    fun withoutAGoalTheDayIsPendingAndStreaksAreZero() {
+        val state = FitTrackStateBuilder.build(
+            records = listOf(DayRecord(today, 9_000, TrackingStatus.OK)),
+            schedule = schedule,
+            goal = 0,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 0
+        )
+        assertEquals(DayStatus.PENDING, state.status)
+        assertEquals(0, state.currentStreak)
+        assertEquals(0, state.longestStreak)
+    }
+}
