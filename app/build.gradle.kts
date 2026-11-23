@@ -1,9 +1,42 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+}
+
+val releaseSigningFile = rootProject.file("keystore.properties")
+val releaseSigningProperties = Properties()
+var releaseSigningStore: File? = null
+var releaseSigningError: String? = null
+
+if (!releaseSigningFile.isFile) {
+    releaseSigningError = "keystore.properties was not found at ${releaseSigningFile.absolutePath}."
+} else {
+    try {
+        releaseSigningFile.inputStream().use { releaseSigningProperties.load(it) }
+    } catch (error: Exception) {
+        releaseSigningError =
+            "keystore.properties at ${releaseSigningFile.absolutePath} could not be read: ${error.message}"
+    }
+}
+
+if (releaseSigningError == null) {
+    val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { releaseSigningProperties.getProperty(it).isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        releaseSigningError = "keystore.properties is missing ${missing.joinToString(", ")}."
+    } else {
+        val store = rootProject.file(releaseSigningProperties.getProperty("storeFile"))
+        if (!store.isFile) {
+            releaseSigningError = "the release keystore was not found at ${store.absolutePath}."
+        } else {
+            releaseSigningStore = store
+        }
+    }
 }
 
 android {
@@ -19,8 +52,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseSigningError == null) {
+            val store = releaseSigningStore
+            if (store != null) {
+                val signing = maybeCreate("release")
+                signing.storeFile = store
+                signing.storePassword = releaseSigningProperties.getProperty("storePassword")
+                signing.keyAlias = releaseSigningProperties.getProperty("keyAlias")
+                signing.keyPassword = releaseSigningProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseSigningError == null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -79,3 +128,28 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+val validateReleaseSigning by tasks.registering {
+    group = "verification"
+    description = "Checks that the release signing configuration is complete."
+    doLast {
+        val problem = releaseSigningError
+        if (problem != null) {
+            throw GradleException(
+                "Release signing is not configured: $problem " +
+                    "Create ${releaseSigningFile.absolutePath} with storeFile, storePassword, keyAlias " +
+                    "and keyPassword, then run ./gradlew assembleRelease."
+            )
+        }
+        val store = releaseSigningStore
+        if (store == null || !store.isFile) {
+            throw GradleException(
+                "Release signing is not configured: the release keystore is no longer available. " +
+                    "Check storeFile in ${releaseSigningFile.absolutePath}."
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }
+    .configureEach { dependsOn(validateReleaseSigning) }
