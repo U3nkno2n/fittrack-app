@@ -1,6 +1,7 @@
 package com.fittrack.app.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fittrack.app.data.AppDatabase
@@ -18,6 +19,7 @@ import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.tracking.markTrackingUnavailable
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -62,7 +64,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     historyStart = historyStart
                 )
                 if (computed > settings.longestStreak) {
-                    repository.setLongestStreak(computed)
+                    try {
+                        repository.raiseLongestStreak(computed)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Throwable) {
+                        Log.e(TAG, "Failed to persist longest streak", error)
+                    }
                 }
             }
         }
@@ -71,7 +79,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun completeSetup(goal: Int, schedule: WeeklySchedule) {
         viewModelScope.launch {
             if (!GoalChoices.isValid(goal)) return@launch
-            repository.saveSetup(goal, schedule, LocalDate.now())
+            if (!schedule.isComplete) return@launch
+            try {
+                repository.saveSetup(goal, schedule, LocalDate.now())
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Log.e(TAG, "Failed to save setup", error)
+            }
         }
     }
 
@@ -79,6 +94,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             markTrackingUnavailable(repository)
         }
+    }
+
+    companion object {
+        private const val TAG = "FitTrack"
     }
 
     private fun buildState(

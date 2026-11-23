@@ -38,6 +38,14 @@ data class WeeklyScheduleEntity(
     val dayType: String
 )
 
+@Entity(tableName = "tracking_session")
+data class TrackingSessionEntity(
+    @PrimaryKey val id: Int = 1,
+    val active: Boolean = false,
+    val startedAt: Long = 0L,
+    val endedAt: Long? = null
+)
+
 @Dao
 interface DailyActivityDao {
     @Upsert
@@ -72,4 +80,13 @@ interface WeeklyScheduleDao {
 
     @Query("SELECT * FROM weekly_schedule")
     suspend fun getAll(): List<WeeklyScheduleEntity>
+}
+
+@Dao
+interface TrackingSessionDao {
+    @Upsert
+    suspend fun upsert(row: TrackingSessionEntity)
+
+    @Query("SELECT * FROM tracking_session WHERE id = 1")
+    suspend fun get(): TrackingSessionEntity?
 }

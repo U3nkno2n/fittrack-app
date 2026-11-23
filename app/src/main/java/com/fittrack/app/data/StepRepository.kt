@@ -2,9 +2,13 @@ package com.fittrack.app.data
 
 import androidx.room.withTransaction
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.GoalChoices
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
+import com.fittrack.app.tracking.TrackingContinuity
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -15,6 +19,7 @@ class StepRepository(
     private val dailyDao = database.dailyActivityDao()
     private val sensorDao = database.sensorStateDao()
     private val scheduleDao = database.weeklyScheduleDao()
+    private val sessionDao = database.trackingSessionDao()
 
     val settingsFlow: Flow<AppSettings> = settingsStore.settings
 
@@ -41,12 +46,26 @@ class StepRepository(
         }
     }
 
+    suspend fun recordSteps(day: Long, delta: Int, state: SensorStateEntity) {
+        database.withTransaction {
+            val current = dailyDao.getByDay(day)
+            dailyDao.upsert(
+                (current ?: DailyActivityEntity(dateEpochDay = day)).copy(
+                    steps = (current?.steps ?: 0) + delta,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            sensorDao.upsert(state)
+        }
+    }
+
     suspend fun setTrackingStatus(day: Long, status: TrackingStatus) {
         database.withTransaction {
-            val current = dailyDao.getByDay(day) ?: DailyActivityEntity(dateEpochDay = day)
+            val current = dailyDao.getByDay(day)
+            val merged = TrackingStatus.merge(current?.let { statusOf(it.trackingStatus) }, status)
             dailyDao.upsert(
-                current.copy(
-                    trackingStatus = status.name,
+                (current ?: DailyActivityEntity(dateEpochDay = day)).copy(
+                    trackingStatus = merged.name,
                     updatedAt = System.currentTimeMillis()
                 )
             )
@@ -57,11 +76,23 @@ class StepRepository(
 
     suspend fun saveSensorState(state: SensorStateEntity) = sensorDao.upsert(state)
 
-    suspend fun saveSetup(goal: Int, schedule: WeeklySchedule, historyStart: LocalDate) {
-        settingsStore.setGoal(goal)
-        schedule.byDayOfWeek.forEach { (dayOfWeek, dayType) ->
-            scheduleDao.upsert(WeeklyScheduleEntity(dayOfWeek, dayType.name))
+    suspend fun touchSensorState(nowMs: Long) {
+        database.withTransaction {
+            val current = sensorDao.get() ?: return@withTransaction
+            sensorDao.upsert(current.copy(lastSyncAt = nowMs))
         }
+    }
+
+    suspend fun saveSetup(goal: Int, schedule: WeeklySchedule, historyStart: LocalDate) {
+        require(GoalChoices.isValid(goal)) { "Unsupported goal: $goal" }
+        require(schedule.isComplete) { "Schedule must cover all seven weekdays" }
+        database.withTransaction {
+            DayOfWeek.entries.forEach { day ->
+                val dayType = schedule.byDayOfWeek.getValue(day.value)
+                scheduleDao.upsert(WeeklyScheduleEntity(day.value, dayType.name))
+            }
+        }
+        settingsStore.setGoal(goal)
         settingsStore.setHistoryStartEpochDayIfAbsent(historyStart.toEpochDay())
         settingsStore.setSetupComplete(true)
     }
@@ -80,11 +111,101 @@ class StepRepository(
         }
     }
 
-    suspend fun setLongestStreak(value: Int) = settingsStore.setLongestStreak(value)
+    suspend fun raiseLongestStreak(value: Int) = settingsStore.raiseLongestStreak(value)
 
     suspend fun setHistoryStartEpochDayIfAbsent(epochDay: Long) =
         settingsStore.setHistoryStartEpochDayIfAbsent(epochDay)
 
     suspend fun setTrackingStartedAtIfAbsent(wallMs: Long) =
         settingsStore.setTrackingStartedAtIfAbsent(wallMs)
+
+    suspend fun loadTrackingSession(): TrackingSessionEntity? = sessionDao.get()
+
+    suspend fun beginTrackingSession(nowMs: Long) {
+        database.withTransaction {
+            sessionDao.upsert(
+                TrackingSessionEntity(id = 1, active = true, startedAt = nowMs, endedAt = null)
+            )
+        }
+    }
+
+    suspend fun endTrackingSession(nowMs: Long) {
+        database.withTransaction {
+            val current = sessionDao.get() ?: return@withTransaction
+            sessionDao.upsert(current.copy(active = false, endedAt = nowMs))
+        }
+    }
+
+    suspend fun markInterruption(
+        lastContactWallMs: Long,
+        nowWallMs: Long,
+        zone: ZoneId = ZoneId.systemDefault()
+    ) {        val days = TrackingContinuity.interruptedDays(lastContactWallMs, nowWallMs, zone)
+        if (days.isEmpty()) return
+        val firstDay = days.first()
+        val lastDay = days.last()
+        database.withTransaction {
+            days.forEach { day ->
+                val status = TrackingContinuity.statusFor(day, firstDay, lastDay)
+                val existing = dailyDao.getByDay(day)
+                if (existing == null) {
+                    dailyDao.upsert(
+                        DailyActivityEntity(
+                            dateEpochDay = day,
+                            steps = 0,
+                            trackingStatus = status.name,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                } else if (status == TrackingStatus.PARTIAL) {
+                    val merged = TrackingStatus.merge(statusOf(existing.trackingStatus), status)
+                    if (merged.name != existing.trackingStatus) {
+                        dailyDao.upsert(
+                            existing.copy(
+                                trackingStatus = merged.name,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun reconcileTrackingSession(nowMs: Long): List<Long> {
+        val session = loadTrackingSession()
+        if (session?.active != true) return emptyList()
+        val lastContact = sensorDao.get()?.lastSyncAt ?: return emptyList()
+        val days = TrackingContinuity.interruptedDays(lastContact, nowMs)
+        if (days.isEmpty()) return emptyList()
+        markInterruption(lastContact, nowMs)
+        return days
+    }
+
+    suspend fun markUntrackedHistoryGap(firstTrackedDay: Long) {        val historyStart = settingsStore.current().historyStartEpochDay ?: return
+        if (firstTrackedDay <= historyStart) return
+        database.withTransaction {
+            for (day in historyStart until firstTrackedDay) {
+                if (dailyDao.getByDay(day) == null) {
+                    dailyDao.upsert(
+                        DailyActivityEntity(
+                            dateEpochDay = day,
+                            steps = 0,
+                            trackingStatus = TrackingStatus.NO_DATA.name,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun backfillTrackingStartedAt() {
+        if (settingsStore.current().trackingStartedAt != null) return
+        val state = sensorDao.get() ?: return
+        settingsStore.setTrackingStartedAtIfAbsent(state.epochId)
+    }
+
+    private fun statusOf(value: String): TrackingStatus? =
+        runCatching { TrackingStatus.valueOf(value) }.getOrNull()
 }

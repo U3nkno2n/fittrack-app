@@ -6,8 +6,13 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [DailyActivityEntity::class, SensorStateEntity::class, WeeklyScheduleEntity::class],
-    version = 2,
+    entities = [
+        DailyActivityEntity::class,
+        SensorStateEntity::class,
+        WeeklyScheduleEntity::class,
+        TrackingSessionEntity::class
+    ],
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -16,6 +21,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sensorStateDao(): SensorStateDao
 
     abstract fun weeklyScheduleDao(): WeeklyScheduleDao
+
+    abstract fun trackingSessionDao(): TrackingSessionDao
 
     companion object {
         private const val NAME = "fittrack.db"
@@ -27,7 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
             instance ?: synchronized(this) {
                 instance ?: Room
                     .databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                    .addMigrations(FitTrackMigrations.MIGRATION_1_2)
+                    .addMigrations(FitTrackMigrations.MIGRATION_1_2, FitTrackMigrations.MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

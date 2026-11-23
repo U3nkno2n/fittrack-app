@@ -14,4 +14,14 @@ object FitTrackMigrations {
             )
         }
     }
+
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tracking_session` " +
+                    "(`id` INTEGER NOT NULL, `active` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, " +
+                    "`endedAt` INTEGER, PRIMARY KEY(`id`))"
+            )
+        }
+    }
 }

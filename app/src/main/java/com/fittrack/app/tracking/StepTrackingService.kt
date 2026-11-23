@@ -14,6 +14,7 @@ import com.fittrack.app.data.StepRepository
 import com.fittrack.app.data.toEntity
 import com.fittrack.app.data.toSnapshot
 import com.fittrack.app.domain.TrackingStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,25 +47,42 @@ class StepTrackingService : Service() {
         if (!hasActivityPermission()) {
             Log.w(TAG, "ACTIVITY_RECOGNITION not granted, tracking unavailable")
             serviceScope.launch {
-                repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.NO_DATA)
+                persistSafely("permission loss") {
+                    val now = System.currentTimeMillis()
+                    reconcileTrackingSession(now)
+                    markTrackingUnavailable(repository)
+                    repository.endTrackingSession(now)
+                }
+                stopSelf()
             }
-            stopSelf()
             return START_STICKY
         }
         val registered = sensorSource.start { counter, eventTimeNs -> onStepReading(counter, eventTimeNs) }
         if (!registered) {
             Log.w(TAG, "Step counter sensor unavailable or registration failed")
             serviceScope.launch {
-                repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.NO_DATA)
+                persistSafely("sensor unavailable") {
+                    val now = System.currentTimeMillis()
+                    reconcileTrackingSession(now)
+                    markTrackingUnavailable(repository)
+                    repository.endTrackingSession(now)
+                }
+                stopSelf()
             }
-            stopSelf()
             return START_STICKY
         }
         trackingStarted = true
         serviceScope.launch {
-            repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.OK)
+            persistSafely("session restore") {
+                val now = System.currentTimeMillis()
+                reconcileTrackingSession(now)
+                repository.beginTrackingSession(now)
+                repository.backfillTrackingStartedAt()
+                repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.OK)
+            }
         }
         startPermissionWatch()
+        startHeartbeat()
         Log.i(TAG, "Step counter listener registered")
         return START_STICKY
     }
@@ -76,9 +94,25 @@ class StepTrackingService : Service() {
                 if (!hasActivityPermission()) {
                     Log.w(TAG, "ACTIVITY_RECOGNITION no longer available, stopping tracking")
                     sensorSource.stop()
-                    markTrackingUnavailable(repository)
+                    persistSafely("permission loss") {
+                        val now = System.currentTimeMillis()
+                        reconcileTrackingSession(now)
+                        markTrackingUnavailable(repository)
+                        repository.endTrackingSession(now)
+                    }
                     stopSelf()
                     break
+                }
+            }
+        }
+    }
+
+    private fun startHeartbeat() {
+        serviceScope.launch {
+            while (isActive) {
+                delay(HEARTBEAT_INTERVAL_MS)
+                persistSafely("heartbeat") {
+                    repository.touchSensorState(System.currentTimeMillis())
                 }
             }
         }
@@ -95,44 +129,65 @@ class StepTrackingService : Service() {
 
     private fun onStepReading(counter: Float, eventTimeNs: Long) {
         serviceScope.launch {
-            val previous = repository.loadSensorState()?.toSnapshot()
-            val wallMs = timeBase.wallMsOf(eventTimeNs)
-            val decision = StepAccumulator.decide(previous, counter, eventTimeNs, wallMs)
-            val snapshot = SensorSnapshot(
-                epochId = when {
-                    previous == null -> System.currentTimeMillis()
-                    decision is StepDecision.Rebase -> System.currentTimeMillis()
-                    else -> previous.epochId
-                },
-                lastRawCounter = counter,
-                lastEventMonoNs = eventTimeNs,
-                lastEventWallMs = wallMs,
-                anchorMonoNs = timeBase.anchorMonoNs,
-                anchorWallMs = timeBase.anchorWallMs,
-                zoneId = Attribution.currentZoneId(),
-                lastSyncAt = System.currentTimeMillis()
-            )
-            when (decision) {
-                StepDecision.EstablishBaseline -> {
-                    Log.i(TAG, "Baseline established at counter=$counter")
-                    repository.setTrackingStartedAtIfAbsent(System.currentTimeMillis())
-                    repository.setHistoryStartEpochDayIfAbsent(Attribution.todayEpochDay())
-                }
-                is StepDecision.Rebase -> {
-                    Log.w(TAG, "Counter reset detected, new epoch baseline at counter=$counter")
-                    decision.affectedDay?.let { day ->
-                        repository.setTrackingStatus(day, TrackingStatus.PARTIAL)
+            persistSafely("step event") {
+                val previous = repository.loadSensorState()?.toSnapshot()
+                val wallMs = timeBase.wallMsOf(eventTimeNs)
+                val decision = StepAccumulator.decide(previous, counter, eventTimeNs, wallMs)
+                val snapshot = SensorSnapshot(
+                    epochId = when {
+                        previous == null -> System.currentTimeMillis()
+                        decision is StepDecision.Rebase -> System.currentTimeMillis()
+                        else -> previous.epochId
+                    },
+                    lastRawCounter = counter,
+                    lastEventMonoNs = eventTimeNs,
+                    lastEventWallMs = wallMs,
+                    anchorMonoNs = timeBase.anchorMonoNs,
+                    anchorWallMs = timeBase.anchorWallMs,
+                    zoneId = Attribution.currentZoneId(),
+                    lastSyncAt = System.currentTimeMillis()
+                )
+                when (decision) {
+                    StepDecision.EstablishBaseline -> {
+                        Log.i(TAG, "Baseline established at counter=$counter")
+                        repository.setTrackingStartedAtIfAbsent(System.currentTimeMillis())
+                        repository.setHistoryStartEpochDayIfAbsent(Attribution.todayEpochDay())
+                        repository.markUntrackedHistoryGap(Attribution.todayEpochDay())
+                        repository.saveSensorState(snapshot.toEntity())
                     }
-                    repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.PARTIAL)
+                    is StepDecision.Rebase -> {
+                        Log.w(TAG, "Counter reset detected, new epoch baseline at counter=$counter")
+                        decision.affectedDay?.let { day ->
+                            repository.setTrackingStatus(day, TrackingStatus.PARTIAL)
+                        }
+                        repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.PARTIAL)
+                        repository.saveSensorState(snapshot.toEntity())
+                    }
+                    is StepDecision.Count -> {
+                        repository.recordSteps(decision.day, decision.delta, snapshot.toEntity())
+                        Log.i(TAG, "Recorded +${decision.delta} steps for epochDay=${decision.day}, counter=$counter")
+                    }
+                    StepDecision.Ignore -> return@persistSafely
                 }
-                is StepDecision.Count -> {
-                    repository.addSteps(decision.day, decision.delta)
-                    Log.i(TAG, "Recorded +${decision.delta} steps for epochDay=${decision.day}, counter=$counter")
-                }
-                StepDecision.Ignore -> return@launch
+                timeBase = TimeBase(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis())
             }
-            repository.saveSensorState(snapshot.toEntity())
-            timeBase = TimeBase(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis())
+        }
+    }
+
+    private suspend fun reconcileTrackingSession(nowMs: Long) {
+        val days = repository.reconcileTrackingSession(nowMs)
+        if (days.isNotEmpty()) {
+            Log.w(TAG, "Tracking interruption detected, marking ${days.size} unobserved day(s) incomplete")
+        }
+    }
+
+    private suspend fun persistSafely(operation: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            Log.e(TAG, "Failed to persist tracking state during $operation", error)
         }
     }
 
@@ -143,5 +198,6 @@ class StepTrackingService : Service() {
     companion object {
         private const val TAG = "FitTrack"
         private const val PERMISSION_CHECK_INTERVAL_MS = 60_000L
+        private const val HEARTBEAT_INTERVAL_MS = 60_000L
     }
 }
