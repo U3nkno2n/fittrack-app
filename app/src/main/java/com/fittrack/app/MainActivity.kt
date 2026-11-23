@@ -12,19 +12,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,12 +37,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.fittrack.app.domain.CalorieEstimator
-import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.ui.MainViewModel
-import com.fittrack.app.ui.PrototypeUiState
 import com.fittrack.app.ui.SetupScreen
+import com.fittrack.app.ui.design.TrailBottomBar
+import com.fittrack.app.ui.design.TrailTab
+import com.fittrack.app.ui.design.TrailTheme
+import com.fittrack.app.ui.screens.SettingsScreen
+import com.fittrack.app.ui.screens.TodayScreen
+import com.fittrack.app.ui.screens.WeekScreen
 import com.fittrack.app.tracking.StepTrackingService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -54,8 +58,13 @@ class MainActivity : ComponentActivity() {
             intent?.getBooleanExtra(EXTRA_SETUP_PREVIEW, false) == true
         setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    PrototypeScreen(setupPreview = setupPreview)
+                TrailTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = TrailTheme.colors.background
+                    ) {
+                        FitTrackScreen(setupPreview = setupPreview)
+                    }
                 }
             }
         }
@@ -67,11 +76,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PrototypeScreen(setupPreview: Boolean = false, viewModel: MainViewModel = viewModel()) {
+private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewModel = viewModel()) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var permissionGranted by remember { mutableStateOf(context.hasActivityPermission()) }
-    var serviceRequested by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(TrailTab.TODAY) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -86,14 +95,14 @@ private fun PrototypeScreen(setupPreview: Boolean = false, viewModel: MainViewMo
                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             context.startStepTracking()
-            serviceRequested = true
+        } else {
+            viewModel.onTrackingUnavailable()
         }
     }
 
     LaunchedEffect(Unit) {
         if (permissionGranted) {
             context.startStepTracking()
-            serviceRequested = true
         }
     }
 
@@ -106,7 +115,6 @@ private fun PrototypeScreen(setupPreview: Boolean = false, viewModel: MainViewMo
                     permissionGranted = grantedNow
                     if (grantedNow) {
                         context.startStepTracking()
-                        serviceRequested = true
                     } else {
                         viewModel.onTrackingUnavailable()
                     }
@@ -134,99 +142,43 @@ private fun PrototypeScreen(setupPreview: Boolean = false, viewModel: MainViewMo
                 viewModel.completeSetup(goal, schedule)
                 if (permissionGranted) {
                     context.startStepTracking()
-                    serviceRequested = true
                 }
             }
         )
     } else {
-        TrackingContent(
-            state = state,
-            permissionGranted = permissionGranted,
-            serviceRequested = serviceRequested,
-            onRequestPermission = { permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
-            onRestartTracking = {
-                context.startStepTracking()
-                serviceRequested = true
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(TrailTheme.colors.background)
+        ) {
+            val screenModifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(bottom = NAV_BAR_SPACE)
+            when (tab) {
+                TrailTab.TODAY -> TodayScreen(state = state, modifier = screenModifier)
+                TrailTab.WEEK -> WeekScreen(
+                    state = state,
+                    onSetDayType = { date, dayType -> viewModel.setDayTypeOverride(date, dayType) },
+                    modifier = screenModifier
+                )
+                TrailTab.SETTINGS -> SettingsScreen(
+                    state = state,
+                    permissionGranted = permissionGranted,
+                    onRequestPermission = { permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
+                    onGoalChange = { goal -> viewModel.updateGoal(goal) },
+                    onScheduleChange = { schedule -> viewModel.updateSchedule(schedule) },
+                    modifier = screenModifier
+                )
             }
-        )
-    }
-}
-
-@Composable
-private fun TrackingContent(
-    state: PrototypeUiState,
-    permissionGranted: Boolean,
-    serviceRequested: Boolean,
-    onRequestPermission: () -> Unit,
-    onRestartTracking: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(text = "FitTrack", style = MaterialTheme.typography.headlineLarge)
-        Text(
-            text = "Steps today: ${state.steps} / ${state.goal ?: 0}",
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            text = "Status: ${state.status.name}",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Text(
-            text = if (state.dayType == DayType.REST) {
-                "Today is a Rest day. The daily goal still applies."
-            } else {
-                "Today is an Exercise day."
-            },
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Text(
-            text = "≈ ${CalorieEstimator.estimatedKcal(state.steps)} kcal estimated",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Text(
-            text = "Current streak: ${state.currentStreak} days",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Text(
-            text = "Longest streak: ${state.longestStreak} days",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Text(
-            text = "Tracking status: ${state.trackingStatus.name}",
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        if (!permissionGranted) {
-            Text(
-                text = "Activity permission is not granted, so step data is unavailable.",
-                style = MaterialTheme.typography.bodyMedium
+            TrailBottomBar(
+                selected = tab,
+                onSelect = { selected -> tab = selected },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
             )
-            Button(onClick = onRequestPermission) {
-                Text(text = "Allow activity permission")
-            }
-        } else {
-            Text(
-                text = "Background step tracking is active.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Button(onClick = onRestartTracking) {
-                Text(text = "Restart tracking")
-            }
         }
-
-        if (serviceRequested) {
-            Text(text = "Tracking service requested.", style = MaterialTheme.typography.bodySmall)
-        }
-
-        Text(
-            text = "Prototype limitation: steps are counted in batches, so steps around midnight may be attributed to the neighbouring day.",
-            style = MaterialTheme.typography.bodySmall
-        )
     }
 }
 
@@ -239,3 +191,4 @@ internal fun Context.startStepTracking() {
 }
 
 private const val PERMISSION_POLL_INTERVAL_MS = 15_000L
+private val NAV_BAR_SPACE = 78.dp

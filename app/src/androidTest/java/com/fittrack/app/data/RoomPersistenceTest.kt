@@ -10,7 +10,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -96,6 +98,17 @@ class RoomPersistenceTest {
     }
 
     @Test
+    fun goalAndScheduleUpdatesArePersisted() = runBlocking {
+        val updated = completeSchedule().withType(1, DayType.REST)
+
+        repository.updateGoal(6_000)
+        repository.updateSchedule(updated)
+
+        assertEquals(6_000, settingsHolder.store.current().goalSteps)
+        assertEquals(updated, repository.scheduleFlow.first())
+    }
+
+    @Test
     fun classificationOverrideIsPersistedWithoutChangingSteps() = runBlocking {
         repository.addSteps(day, 4_321)
         repository.setDayTypeOverride(LocalDate.of(2026, 11, 22), DayType.REST)
@@ -105,6 +118,19 @@ class RoomPersistenceTest {
         assertEquals(4_321, row?.steps)
         assertEquals(DayType.REST.name, row?.dayTypeOverride)
         assertEquals(true, row?.classificationEdited)
+    }
+
+    @Test
+    fun clearingClassificationOverrideRestoresTheDefaultWithoutChangingSteps() = runBlocking {
+        repository.addSteps(day, 4_321)
+        repository.setDayTypeOverride(LocalDate.of(2026, 11, 22), DayType.REST)
+        repository.setDayTypeOverride(LocalDate.of(2026, 11, 22), null)
+        restartDatabase()
+
+        val row = database.dailyActivityDao().getByDay(day)
+        assertEquals(4_321, row?.steps)
+        assertNull(row?.dayTypeOverride)
+        assertFalse(row?.classificationEdited ?: true)
     }
 
     @Test

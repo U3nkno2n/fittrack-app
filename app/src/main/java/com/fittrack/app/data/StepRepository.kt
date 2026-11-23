@@ -86,15 +86,29 @@ class StepRepository(
     suspend fun saveSetup(goal: Int, schedule: WeeklySchedule, historyStart: LocalDate) {
         require(GoalChoices.isValid(goal)) { "Unsupported goal: $goal" }
         require(schedule.isComplete) { "Schedule must cover all seven weekdays" }
+        writeSchedule(schedule)
+        settingsStore.setGoal(goal)
+        settingsStore.setHistoryStartEpochDayIfAbsent(historyStart.toEpochDay())
+        settingsStore.setSetupComplete(true)
+    }
+
+    suspend fun updateGoal(goal: Int) {
+        require(GoalChoices.isValid(goal)) { "Unsupported goal: $goal" }
+        settingsStore.setGoal(goal)
+    }
+
+    suspend fun updateSchedule(schedule: WeeklySchedule) {
+        require(schedule.isComplete) { "Schedule must cover all seven weekdays" }
+        writeSchedule(schedule)
+    }
+
+    private suspend fun writeSchedule(schedule: WeeklySchedule) {
         database.withTransaction {
             DayOfWeek.entries.forEach { day ->
                 val dayType = schedule.byDayOfWeek.getValue(day.value)
                 scheduleDao.upsert(WeeklyScheduleEntity(day.value, dayType.name))
             }
         }
-        settingsStore.setGoal(goal)
-        settingsStore.setHistoryStartEpochDayIfAbsent(historyStart.toEpochDay())
-        settingsStore.setSetupComplete(true)
     }
 
     suspend fun setDayTypeOverride(date: LocalDate, dayType: DayType?) {

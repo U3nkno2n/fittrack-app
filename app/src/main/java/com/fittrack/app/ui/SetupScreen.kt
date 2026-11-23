@@ -3,15 +3,13 @@ package com.fittrack.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +23,11 @@ import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.GoalChoices
 import com.fittrack.app.domain.ScheduleSelection
 import com.fittrack.app.domain.WeeklySchedule
-import java.time.DayOfWeek
+import com.fittrack.app.ui.design.TrailPrimaryButton
+import com.fittrack.app.ui.design.TrailPill
+import com.fittrack.app.ui.design.TrailSpace
+import com.fittrack.app.ui.design.TrailTheme
+import java.text.NumberFormat
 
 @Composable
 fun SetupScreen(
@@ -34,6 +36,8 @@ fun SetupScreen(
     onRequestPermission: () -> Unit,
     onSave: (goal: Int, schedule: WeeklySchedule) -> Unit
 ) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
     var selectedGoal by remember { mutableStateOf<Int?>(null) }
     var selection by remember(schedule) { mutableStateOf(ScheduleSelection(schedule.byDayOfWeek)) }
 
@@ -41,76 +45,126 @@ fun SetupScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = TrailSpace.screen)
+            .padding(top = TrailSpace.item, bottom = TrailSpace.section)
     ) {
-        Text(text = "Set up FitTrack", style = MaterialTheme.typography.headlineMedium)
+        Text(text = "Set up FitTrack", style = typography.title, color = colors.ink)
         Text(
-            text = "Choose your daily step goal. The goal applies every day, including Rest days.",
-            style = MaterialTheme.typography.bodyMedium
+            text = "Choose your daily step goal and the Exercise or Rest character of each weekday.",
+            style = typography.body,
+            color = colors.muted,
+            modifier = Modifier.padding(top = 6.dp)
         )
 
-        GoalChoices.INITIAL_CHOICES.forEach { goal ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = selectedGoal == goal, onClick = { selectedGoal = goal })
-                Text(text = "$goal steps")
+        Spacer(modifier = Modifier.height(28.dp))
+
+        Text(text = "Daily goal", style = typography.body, color = colors.ink)
+        Text(
+            text = "The goal applies every day, including Rest days.",
+            style = typography.caption,
+            color = colors.muted,
+            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+        )
+
+        GoalChoices.INITIAL_CHOICES.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                pair.forEach { goal ->
+                    TrailPill(
+                        text = NumberFormat.getIntegerInstance().format(goal),
+                        selected = selectedGoal == goal,
+                        onClick = { selectedGoal = goal },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
 
-        Text(text = "Weekly schedule (advisory only)", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(22.dp))
+
+        Text(text = "Weekly schedule", style = typography.body, color = colors.ink)
         Text(
-            text = "Choose Exercise or Rest for each day. Rest days never lower or waive the daily step goal.",
-            style = MaterialTheme.typography.bodySmall
+            text = "Every weekday needs an explicit choice. Rest days never lower or waive the daily goal.",
+            style = typography.caption,
+            color = colors.muted,
+            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
         )
 
-        DayOfWeek.entries.forEach { day ->
+        (1..7).forEach { dayOfWeek ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = day.name.take(3),
+                    text = setupWeekdayName(dayOfWeek),
+                    style = typography.body,
+                    color = colors.inkSoft,
+                    modifier = Modifier.weight(1f)
+                )
+                TrailPill(
+                    text = "Exercise",
+                    selected = selection.selections[dayOfWeek] == DayType.EXERCISE,
+                    onClick = { selection = selection.select(dayOfWeek, DayType.EXERCISE) },
                     modifier = Modifier.padding(end = 8.dp)
                 )
-                val chosen = selection.selections[day.value]
-                FilterChip(
-                    selected = chosen == DayType.EXERCISE,
-                    onClick = { selection = selection.select(day.value, DayType.EXERCISE) },
-                    label = { Text(text = "Exercise") }
-                )
-                FilterChip(
-                    selected = chosen == DayType.REST,
-                    onClick = { selection = selection.select(day.value, DayType.REST) },
-                    label = { Text(text = "Rest") }
+                TrailPill(
+                    text = "Rest",
+                    selected = selection.selections[dayOfWeek] == DayType.REST,
+                    onClick = { selection = selection.select(dayOfWeek, DayType.REST) }
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
             text = "Schedule selected for ${selection.selectedDays} of 7 days",
-            style = MaterialTheme.typography.bodySmall
+            style = typography.caption,
+            color = colors.muted
         )
 
         if (!permissionGranted) {
+            Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = "Activity permission is required before step tracking can run.",
-                style = MaterialTheme.typography.bodyMedium
+                style = typography.body,
+                color = colors.warning
             )
-            Button(onClick = onRequestPermission) {
-                Text(text = "Allow activity permission")
-            }
+            Spacer(modifier = Modifier.height(10.dp))
+            TrailPrimaryButton(text = "Allow activity permission", onClick = onRequestPermission)
         }
 
-        Button(
+        Spacer(modifier = Modifier.height(26.dp))
+
+        TrailPrimaryButton(
+            text = "Save and start tracking",
             onClick = {
                 val goal = selectedGoal
                 if (goal != null && selection.allDaysSelected) {
                     onSave(goal, selection.toSchedule())
                 }
             },
-            enabled = selectedGoal != null && selection.allDaysSelected
-        ) {
-            Text(text = "Save and start tracking")
-        }
+            enabled = permissionGranted && selectedGoal != null && selection.allDaysSelected,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
+}
+
+private fun setupWeekdayName(dayOfWeek: Int): String = when (dayOfWeek) {
+    1 -> "Monday"
+    2 -> "Tuesday"
+    3 -> "Wednesday"
+    4 -> "Thursday"
+    5 -> "Friday"
+    6 -> "Saturday"
+    else -> "Sunday"
 }

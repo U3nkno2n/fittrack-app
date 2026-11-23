@@ -27,21 +27,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class PrototypeUiState(
-    val setupComplete: Boolean = false,
-    val goal: Int? = null,
-    val schedule: WeeklySchedule = WeeklySchedule.EMPTY,
-    val steps: Int = 0,
-    val status: DayStatus = DayStatus.PENDING,
-    val dayType: DayType = DayType.EXERCISE,
-    val estimatedKcal: Double = 0.0,
-    val currentStreak: Int = 0,
-    val longestStreak: Int = 0,
-    val trackingStatus: TrackingStatus = TrackingStatus.OK
-)
-
-class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = StepRepository(AppDatabase.get(application), SettingsStore(application))
+class MainViewModel @JvmOverloads constructor(
+    application: Application,
+    private val repository: StepRepository = StepRepository(AppDatabase.get(application), SettingsStore(application))
+) : AndroidViewModel(application) {
 
     private val source = combine(
         repository.settingsFlow,
@@ -49,9 +38,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.dailyRowsFlow
     ) { settings, schedule, rows -> Triple(settings, schedule, rows) }
 
-    val uiState: StateFlow<PrototypeUiState> = source
+    val uiState: StateFlow<FitTrackUiState> = source
         .map { (settings, schedule, rows) -> buildState(settings, schedule, rows) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrototypeUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FitTrackUiState())
 
     init {
         viewModelScope.launch {
@@ -80,13 +69,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (!GoalChoices.isValid(goal)) return@launch
             if (!schedule.isComplete) return@launch
-            try {
-                repository.saveSetup(goal, schedule, LocalDate.now())
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Throwable) {
-                Log.e(TAG, "Failed to save setup", error)
-            }
+            persist("setup") { repository.saveSetup(goal, schedule, LocalDate.now()) }
+        }
+    }
+
+    fun updateGoal(goal: Int) {
+        viewModelScope.launch {
+            if (!GoalChoices.isValid(goal)) return@launch
+            persist("goal update") { repository.updateGoal(goal) }
+        }
+    }
+
+    fun updateSchedule(schedule: WeeklySchedule) {
+        viewModelScope.launch {
+            if (!schedule.isComplete) return@launch
+            persist("schedule update") { repository.updateSchedule(schedule) }
+        }
+    }
+
+    fun setDayTypeOverride(date: LocalDate, dayType: DayType?) {
+        viewModelScope.launch {
+            persist("classification update") { repository.setDayTypeOverride(date, dayType) }
         }
     }
 
@@ -96,27 +99,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    companion object {
-        private const val TAG = "FitTrack"
+    private suspend fun persist(operation: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            Log.e(TAG, "Failed to persist $operation", error)
+        }
     }
 
     private fun buildState(
         settings: AppSettings,
         schedule: WeeklySchedule,
         rows: List<DailyActivityEntity>
-    ): PrototypeUiState {
+    ): FitTrackUiState {
         val goal = settings.goalSteps ?: 0
         val today = LocalDate.now()
         val historyStart = settings.historyStartEpochDay?.let { LocalDate.ofEpochDay(it) }
+        val records = rows.map { it.toDayRecord() }
         val state = FitTrackStateBuilder.build(
-            records = rows.map { it.toDayRecord() },
+            records = records,
             schedule = schedule,
             goal = goal,
             today = today,
             historyStart = historyStart,
             storedLongestStreak = settings.longestStreak
         )
-        return PrototypeUiState(
+        return FitTrackUiState(
             setupComplete = settings.setupComplete && settings.goalSteps != null,
             goal = settings.goalSteps,
             schedule = schedule,
@@ -126,7 +136,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             estimatedKcal = state.estimatedKcal,
             currentStreak = state.currentStreak,
             longestStreak = state.longestStreak,
-            trackingStatus = state.trackingStatus
+            trackingStatus = state.trackingStatus,
+            trackingStartedAt = settings.trackingStartedAt,
+            historyStartEpochDay = settings.historyStartEpochDay,
+            week = WeekPlan.build(
+                today = today,
+                goal = goal,
+                schedule = schedule,
+                historyStart = historyStart,
+                records = records
+            ),
+            today = today
         )
+    }
+
+    companion object {
+        private const val TAG = "FitTrack"
     }
 }
