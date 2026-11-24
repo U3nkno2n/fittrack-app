@@ -39,6 +39,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.ui.MainViewModel
+import com.fittrack.app.ui.OpeningAnimation
 import com.fittrack.app.ui.SetupScreen
 import com.fittrack.app.ui.design.TrailBottomBar
 import com.fittrack.app.ui.design.TrailTab
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val setupPreview = BuildConfig.DEBUG &&
             intent?.getBooleanExtra(EXTRA_SETUP_PREVIEW, false) == true
+        val coldStart = savedInstanceState == null
         setContent {
             MaterialTheme {
                 TrailTheme {
@@ -63,7 +65,9 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = TrailTheme.colors.background
                     ) {
-                        FitTrackScreen(setupPreview = setupPreview)
+                        OpeningAnimation(play = coldStart) {
+                            FitTrackScreen(setupPreview = setupPreview)
+                        }
                     }
                 }
             }
