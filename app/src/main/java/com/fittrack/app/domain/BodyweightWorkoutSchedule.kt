@@ -1,0 +1,144 @@
+package com.fittrack.app.domain
+
+import java.time.DayOfWeek
+
+enum class WorkoutDayKind {
+    WORKOUT,
+    RECOVERY
+}
+
+enum class WorkoutTimeUnit {
+    SECONDS,
+    MINUTES
+}
+
+data class WorkoutDuration(
+    val amount: Int,
+    val unit: WorkoutTimeUnit
+)
+
+sealed interface ExercisePrescription {
+    data class Repetitions(
+        val sets: Int,
+        val repetitions: Int,
+        val detail: String? = null
+    ) : ExercisePrescription
+
+    data class Duration(
+        val sets: Int?,
+        val duration: WorkoutDuration,
+        val detail: String? = null
+    ) : ExercisePrescription
+}
+
+data class WorkoutExercise(
+    val name: String,
+    val prescription: ExercisePrescription
+)
+
+data class WorkoutDay(
+    val dayOfWeek: DayOfWeek,
+    val kind: WorkoutDayKind,
+    val focus: String,
+    val exercises: List<WorkoutExercise>
+)
+
+object BodyweightWorkoutSchedule {
+    private val byDay: Map<DayOfWeek, WorkoutDay> = linkedMapOf(
+        DayOfWeek.MONDAY to WorkoutDay(
+            dayOfWeek = DayOfWeek.MONDAY,
+            kind = WorkoutDayKind.WORKOUT,
+            focus = "Push / Core",
+            exercises = listOf(
+                exercise("Push-ups", repetitions(3, 12)),
+                exercise("Pike push-ups", repetitions(3, 8)),
+                exercise("Diamond push-ups", repetitions(2, 8)),
+                exercise("Plank", duration(3, 40, WorkoutTimeUnit.SECONDS)),
+                exercise("Dead bugs", repetitions(3, 12))
+            )
+        ),
+        DayOfWeek.TUESDAY to WorkoutDay(
+            dayOfWeek = DayOfWeek.TUESDAY,
+            kind = WorkoutDayKind.WORKOUT,
+            focus = "Pull / Core",
+            exercises = listOf(
+                exercise("Prone reverse snow angels", repetitions(3, 12)),
+                exercise("Superman pulls", repetitions(3, 12)),
+                exercise("Prone Y-T-W raises", repetitions(2, 8, "Each position")),
+                exercise("Reverse crunches", repetitions(3, 12)),
+                exercise("Side plank", duration(2, 30, WorkoutTimeUnit.SECONDS, "Per side"))
+            )
+        ),
+        DayOfWeek.WEDNESDAY to WorkoutDay(
+            dayOfWeek = DayOfWeek.WEDNESDAY,
+            kind = WorkoutDayKind.WORKOUT,
+            focus = "Legs",
+            exercises = listOf(
+                exercise("Bodyweight squats", repetitions(3, 15)),
+                exercise("Reverse lunges", repetitions(3, 10, "Per leg")),
+                exercise("Glute bridges", repetitions(3, 15)),
+                exercise("Calf raises", repetitions(3, 20)),
+                exercise("Wall sit", duration(3, 40, WorkoutTimeUnit.SECONDS))
+            )
+        ),
+        DayOfWeek.THURSDAY to WorkoutDay(
+            dayOfWeek = DayOfWeek.THURSDAY,
+            kind = WorkoutDayKind.WORKOUT,
+            focus = "Walking / Mobility",
+            exercises = listOf(
+                exercise("Brisk walk", duration(null, 25, WorkoutTimeUnit.MINUTES)),
+                exercise("Hip circles", repetitions(2, 10)),
+                exercise("Cat-cow", repetitions(2, 12)),
+                exercise("World's greatest stretch", repetitions(2, 5, "Per side")),
+                exercise("Shoulder mobility", repetitions(2, 12))
+            )
+        ),
+        DayOfWeek.FRIDAY to WorkoutDay(
+            dayOfWeek = DayOfWeek.FRIDAY,
+            kind = WorkoutDayKind.WORKOUT,
+            focus = "Full Body",
+            exercises = listOf(
+                exercise("Push-ups", repetitions(3, 10)),
+                exercise("Squats", repetitions(3, 15)),
+                exercise("Reverse lunges", repetitions(2, 10, "Per leg")),
+                exercise("Mountain climbers", duration(3, 30, WorkoutTimeUnit.SECONDS)),
+                exercise("Plank", duration(3, 40, WorkoutTimeUnit.SECONDS))
+            )
+        ),
+        DayOfWeek.SATURDAY to WorkoutDay(
+            dayOfWeek = DayOfWeek.SATURDAY,
+            kind = WorkoutDayKind.WORKOUT,
+            focus = "Skill / Core / Static Holds",
+            exercises = listOf(
+                exercise("Bear hold", duration(3, 30, WorkoutTimeUnit.SECONDS)),
+                exercise("Hollow body hold", duration(3, 25, WorkoutTimeUnit.SECONDS)),
+                exercise("Crow pose practice", duration(3, 15, WorkoutTimeUnit.SECONDS)),
+                exercise("Side plank", duration(2, 30, WorkoutTimeUnit.SECONDS, "Per side")),
+                exercise("Wall handstand hold", duration(3, 15, WorkoutTimeUnit.SECONDS))
+            )
+        ),
+        DayOfWeek.SUNDAY to WorkoutDay(
+            dayOfWeek = DayOfWeek.SUNDAY,
+            kind = WorkoutDayKind.RECOVERY,
+            focus = "Full Rest",
+            exercises = emptyList()
+        )
+    )
+
+    val days: List<WorkoutDay> = byDay.values.toList()
+
+    fun forDay(dayOfWeek: DayOfWeek): WorkoutDay = byDay.getValue(dayOfWeek)
+
+    private fun exercise(name: String, prescription: ExercisePrescription) =
+        WorkoutExercise(name, prescription)
+
+    private fun repetitions(sets: Int, repetitions: Int, detail: String? = null) =
+        ExercisePrescription.Repetitions(sets, repetitions, detail)
+
+    private fun duration(
+        sets: Int?,
+        amount: Int,
+        unit: WorkoutTimeUnit,
+        detail: String? = null
+    ) = ExercisePrescription.Duration(sets, WorkoutDuration(amount, unit), detail)
+}
