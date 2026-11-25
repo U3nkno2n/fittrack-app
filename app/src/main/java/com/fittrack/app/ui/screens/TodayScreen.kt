@@ -57,9 +57,9 @@ private val dateFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 @Composable
 fun TodayScreen(
     state: FitTrackUiState,
+    modifier: Modifier = Modifier,
     onSelectDate: (LocalDate) -> Unit = {},
-    onExerciseToggle: (String, Boolean) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier
+    onExerciseToggle: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
