@@ -1,0 +1,44 @@
+package com.fittrack.app.ui.screens
+
+import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExercisePrescription
+import com.fittrack.app.domain.WorkoutDuration
+import com.fittrack.app.domain.WorkoutTimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TodayScreenTest {
+    @Test
+    fun prescriptionsUseTheApprovedCompactFormat() {
+        assertEquals(
+            "3 × 12",
+            prescriptionLabel(ExercisePrescription.Repetitions(sets = 3, repetitions = 12))
+        )
+        assertEquals(
+            "3 × 40 s",
+            prescriptionLabel(
+                ExercisePrescription.Duration(
+                    sets = 3,
+                    duration = WorkoutDuration(40, WorkoutTimeUnit.SECONDS)
+                )
+            )
+        )
+        assertEquals(
+            "25 min",
+            prescriptionLabel(
+                ExercisePrescription.Duration(
+                    sets = null,
+                    duration = WorkoutDuration(25, WorkoutTimeUnit.MINUTES)
+                )
+            )
+        )
+    }
+
+    @Test
+    fun configuredDayTypeDeterminesRecoveryLayout() {
+        assertFalse(isRecoveryDay(DayType.EXERCISE))
+        assertTrue(isRecoveryDay(DayType.REST))
+    }
+}

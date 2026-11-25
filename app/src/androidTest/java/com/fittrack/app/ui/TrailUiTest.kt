@@ -47,7 +47,8 @@ class TrailUiTest {
             currentStreak = 12,
             longestStreak = 21,
             dayType = DayType.EXERCISE,
-            trackingStatus = TrackingStatus.OK
+            trackingStatus = TrackingStatus.OK,
+            today = LocalDate.of(2024, 1, 1)
         )
         composeRule.setContent { TrailTheme { TodayScreen(state = state) } }
 
