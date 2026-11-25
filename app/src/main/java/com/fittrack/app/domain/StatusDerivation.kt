@@ -7,15 +7,19 @@ object StatusDerivation {
         record: DayRecord,
         goal: Int,
         today: LocalDate,
-        historyStart: LocalDate?
+        historyStart: LocalDate?,
+        schedule: WeeklySchedule = WeeklySchedule.EMPTY,
+        exerciseTrackingStart: LocalDate? = null
     ): DayStatus {
         if (historyStart == null || record.date.isBefore(historyStart)) return DayStatus.OUTSIDE_HISTORY
         if (record.date.isAfter(today)) return DayStatus.FUTURE
-        if (record.steps >= goal) return DayStatus.COMPLETED
+        if (goal <= 0) return DayStatus.PENDING
+        val policy = DayCompletionPolicy(goal, schedule, exerciseTrackingStart)
+        if (policy.isDayComplete(record)) return DayStatus.COMPLETED
         if (record.date == today) return DayStatus.PENDING
-        return when (record.trackingStatus) {
-            TrackingStatus.OK -> DayStatus.MISSED
-            TrackingStatus.PARTIAL, TrackingStatus.NO_DATA -> DayStatus.TRACKING_GAP
+        if (record.steps < goal && record.trackingStatus != TrackingStatus.OK) {
+            return DayStatus.TRACKING_GAP
         }
+        return DayStatus.MISSED
     }
 }

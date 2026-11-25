@@ -44,6 +44,14 @@ class TodayScreenTest {
     }
 
     @Test
+    fun workoutProgressIndicatorUsesTheCompletedFraction() {
+        assertEquals(0f, workoutProgressFraction(completed = 0, total = 5), 0.0001f)
+        assertEquals(0.6f, workoutProgressFraction(completed = 3, total = 5), 0.0001f)
+        assertEquals(1f, workoutProgressFraction(completed = 5, total = 5), 0.0001f)
+        assertEquals(0f, workoutProgressFraction(completed = 0, total = 0), 0.0001f)
+    }
+
+    @Test
     fun configuredDayTypeDeterminesRecoveryLayout() {
         assertFalse(isRecoveryDay(DayType.EXERCISE))
         assertTrue(isRecoveryDay(DayType.REST))

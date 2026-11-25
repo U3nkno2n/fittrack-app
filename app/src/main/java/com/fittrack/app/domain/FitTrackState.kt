@@ -23,7 +23,8 @@ object FitTrackStateBuilder {
         today: LocalDate,
         historyStart: LocalDate?,
         storedLongestStreak: Int,
-        selectedDate: LocalDate = today
+        selectedDate: LocalDate = today,
+        exerciseTrackingStart: LocalDate? = null
     ): FitTrackDayState {
         val selectedRecord = records.firstOrNull { it.date == selectedDate }
         val steps = selectedRecord?.steps ?: 0
@@ -34,15 +35,31 @@ object FitTrackStateBuilder {
                 record = selectedRecord ?: DayRecord(selectedDate, 0, TrackingStatus.OK),
                 goal = goal,
                 today = today,
-                historyStart = historyStart
+                historyStart = historyStart,
+                schedule = schedule,
+                exerciseTrackingStart = exerciseTrackingStart
             )
         }
         val workoutPlan = WorkoutPlanner.forDate(
             date = selectedDate,
             scheduledType = schedule.effectiveType(selectedDate, selectedRecord?.dayTypeOverride)
         )
-        val currentStreak = StreakCalculator.currentStreak(records, goal, today, historyStart)
-        val computedLongest = StreakCalculator.longestStreak(records, goal, historyStart)
+        val currentStreak = StreakCalculator.currentStreak(
+            records = records,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            schedule = schedule,
+            exerciseTrackingStart = exerciseTrackingStart
+        )
+        val computedLongest = StreakCalculator.longestStreak(
+            records = records,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            schedule = schedule,
+            exerciseTrackingStart = exerciseTrackingStart
+        )
         return FitTrackDayState(
             date = selectedDate,
             steps = steps,

@@ -267,9 +267,7 @@ private fun WorkoutSection(
     Spacer(modifier = Modifier.height(10.dp))
 
     LinearProgressIndicator(
-        progress = {
-            if (plan.exercises.isEmpty()) 0f else completedCount.toFloat() / plan.exercises.size
-        },
+        progress = { workoutProgressFraction(completedCount, plan.exercises.size) },
         modifier = Modifier
             .fillMaxWidth()
             .height(4.dp)
@@ -403,6 +401,9 @@ internal fun prescriptionLabel(prescription: ExercisePrescription): String = whe
 internal fun isRecoveryDay(dayType: DayType): Boolean = dayType == DayType.REST
 
 internal fun workoutProgressLabel(completed: Int, total: Int): String = "$completed/$total completed"
+
+internal fun workoutProgressFraction(completed: Int, total: Int): Float =
+    if (total == 0) 0f else completed.toFloat() / total
 
 private fun ExercisePrescription.detail(): String? = when (this) {
     is ExercisePrescription.Repetitions -> detail

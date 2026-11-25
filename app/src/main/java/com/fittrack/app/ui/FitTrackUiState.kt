@@ -8,6 +8,7 @@ import com.fittrack.app.domain.StatusDerivation
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.domain.WorkoutPlan
+import com.fittrack.app.domain.WorkoutPlanner
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -55,7 +56,8 @@ object WeekPlan {
         goal: Int,
         schedule: WeeklySchedule,
         historyStart: LocalDate?,
-        records: List<DayRecord>
+        records: List<DayRecord>,
+        exerciseTrackingStart: LocalDate? = null
     ): List<WeekDayUi> {
         val byDate = records.associateBy { it.date }
         return daysOfWeek(today).map { date ->
@@ -64,7 +66,8 @@ object WeekPlan {
                 date = date,
                 steps = record?.steps ?: 0,
                 trackingStatus = record?.trackingStatus ?: TrackingStatus.OK,
-                dayTypeOverride = record?.dayTypeOverride
+                dayTypeOverride = record?.dayTypeOverride,
+                exerciseCompletion = record?.exerciseCompletion ?: ExerciseCompletion.EMPTY
             )
             WeekDayUi(
                 date = date,
@@ -73,9 +76,19 @@ object WeekPlan {
                 status = if (goal <= 0) {
                     DayStatus.PENDING
                 } else {
-                    StatusDerivation.statusOf(effective, goal, today, historyStart)
+                    StatusDerivation.statusOf(
+                        record = effective,
+                        goal = goal,
+                        today = today,
+                        historyStart = historyStart,
+                        schedule = schedule,
+                        exerciseTrackingStart = exerciseTrackingStart
+                    )
                 },
-                dayType = schedule.effectiveType(date, record?.dayTypeOverride),
+                dayType = WorkoutPlanner.forDate(
+                    date,
+                    schedule.effectiveType(date, record?.dayTypeOverride)
+                ).dayType,
                 trackingStatus = record?.trackingStatus,
                 hasOverride = record?.dayTypeOverride != null,
                 isToday = date == today

@@ -7,15 +7,18 @@ object StreakCalculator {
         records: List<DayRecord>,
         goal: Int,
         today: LocalDate,
-        historyStart: LocalDate?
+        historyStart: LocalDate?,
+        schedule: WeeklySchedule = WeeklySchedule.EMPTY,
+        exerciseTrackingStart: LocalDate? = null
     ): Int {
         if (goal <= 0) return 0
+        val policy = DayCompletionPolicy(goal, schedule, exerciseTrackingStart)
         val byDate = records.associateBy { it.date }
-        var cursor = if (isCompleted(byDate, today, goal)) today else today.minusDays(1)
+        var cursor = if (isCompleted(byDate, today, policy)) today else today.minusDays(1)
         var streak = 0
         while (true) {
             if (historyStart != null && cursor.isBefore(historyStart)) break
-            if (!isCompleted(byDate, cursor, goal)) break
+            if (!isCompleted(byDate, cursor, policy)) break
             streak++
             cursor = cursor.minusDays(1)
         }
@@ -25,15 +28,20 @@ object StreakCalculator {
     fun longestStreak(
         records: List<DayRecord>,
         goal: Int,
-        historyStart: LocalDate?
+        today: LocalDate,
+        historyStart: LocalDate?,
+        schedule: WeeklySchedule = WeeklySchedule.EMPTY,
+        exerciseTrackingStart: LocalDate? = null
     ): Int {
         if (goal <= 0) return 0
+        val policy = DayCompletionPolicy(goal, schedule, exerciseTrackingStart)
         var best = 0
         var run = 0
         var previous: LocalDate? = null
         records.sortedBy { it.date }.forEach { record ->
             if (historyStart != null && record.date.isBefore(historyStart)) return@forEach
-            if (record.steps >= goal) {
+            if (record.date.isAfter(today)) return@forEach
+            if (policy.isDayComplete(record)) {
                 run = if (previous != null && previous.plusDays(1) == record.date) run + 1 else 1
                 if (run > best) best = run
             } else {
@@ -46,6 +54,9 @@ object StreakCalculator {
 
     fun mergeHighWater(stored: Int, computed: Int): Int = maxOf(stored, computed)
 
-    private fun isCompleted(byDate: Map<LocalDate, DayRecord>, date: LocalDate, goal: Int): Boolean =
-        byDate[date]?.steps?.let { it >= goal } == true
+    private fun isCompleted(
+        byDate: Map<LocalDate, DayRecord>,
+        date: LocalDate,
+        policy: DayCompletionPolicy
+    ): Boolean = byDate[date]?.let { policy.isDayComplete(it) } == true
 }

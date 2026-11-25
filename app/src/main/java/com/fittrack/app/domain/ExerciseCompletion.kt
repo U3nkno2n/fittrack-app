@@ -43,3 +43,30 @@ object WorkoutPlanner {
         )
     }
 }
+
+/**
+ * Untracked dates before [exerciseTrackingStart] retain legacy step-only completion. Recording any
+ * exercise on such a date opts that date into the explicit workout rules.
+ */
+data class DayCompletionPolicy(
+    val goal: Int,
+    val schedule: WeeklySchedule,
+    val exerciseTrackingStart: LocalDate? = null
+) {
+    fun planFor(record: DayRecord): WorkoutPlan = WorkoutPlanner.forDate(
+        date = record.date,
+        scheduledType = schedule.effectiveType(record.date, record.dayTypeOverride)
+    )
+
+    fun isWorkoutComplete(record: DayRecord): Boolean {
+        val plan = planFor(record)
+        if (!plan.requiresExercises) return true
+        val isUntrackedLegacyDay = record.exerciseCompletion.isEmpty &&
+            (exerciseTrackingStart == null || record.date.isBefore(exerciseTrackingStart))
+        if (isUntrackedLegacyDay) return true
+        return record.exerciseCompletion.isComplete(plan.exercises)
+    }
+
+    fun isDayComplete(record: DayRecord): Boolean =
+        goal > 0 && record.steps >= goal && isWorkoutComplete(record)
+}

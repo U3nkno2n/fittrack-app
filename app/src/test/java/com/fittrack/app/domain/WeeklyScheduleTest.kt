@@ -55,16 +55,34 @@ class WeeklyScheduleTest {
     }
 
     @Test
-    fun scheduleIsAdvisoryOnlyAndDoesNotChangeCompletion() {
+    fun restClassificationCompletesWithTheGoalWithoutExerciseCheckoffs() {
         val schedule = WeeklySchedule.EMPTY.withType(monday.dayOfWeek.value, DayType.REST)
         val record = DayRecord(monday, 8_000, TrackingStatus.OK)
         val status = StatusDerivation.statusOf(
             record = record,
             goal = 8_000,
             today = monday,
-            historyStart = monday.minusDays(1)
+            historyStart = monday.minusDays(1),
+            schedule = schedule,
+            exerciseTrackingStart = monday
         )
         assertEquals(DayType.REST, schedule.effectiveType(monday))
         assertEquals(DayStatus.COMPLETED, status)
+    }
+
+    @Test
+    fun exerciseClassificationRequiresTheWorkoutAfterTrackingStarts() {
+        val schedule = WeeklySchedule.EMPTY.withType(monday.dayOfWeek.value, DayType.EXERCISE)
+        val record = DayRecord(monday, 8_000, TrackingStatus.OK)
+        val status = StatusDerivation.statusOf(
+            record = record,
+            goal = 8_000,
+            today = monday,
+            historyStart = monday.minusDays(1),
+            schedule = schedule,
+            exerciseTrackingStart = monday
+        )
+        assertEquals(DayType.EXERCISE, schedule.effectiveType(monday))
+        assertEquals(DayStatus.PENDING, status)
     }
 }

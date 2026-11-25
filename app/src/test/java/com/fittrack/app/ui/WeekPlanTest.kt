@@ -1,8 +1,10 @@
 package com.fittrack.app.ui
 
+import com.fittrack.app.domain.BodyweightWorkoutSchedule
 import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import java.time.LocalDate
@@ -113,5 +115,73 @@ class WeekPlanTest {
         val today = week.first { it.isToday }
         assertEquals(DayType.REST, today.dayType)
         assertFalse(today.hasOverride)
+    }
+
+    @Test
+    fun pastExerciseDayWithAnIncompleteWorkoutIsMissed() {
+        val monday = wednesday.minusDays(2)
+        val week = WeekPlan.build(
+            today = wednesday,
+            goal = goal,
+            schedule = WeeklySchedule.EMPTY,
+            historyStart = wednesday.minusDays(7),
+            records = listOf(DayRecord(monday, goal, TrackingStatus.OK)),
+            exerciseTrackingStart = monday
+        )
+
+        assertEquals(DayStatus.MISSED, week.first { it.date == monday }.status)
+    }
+
+    @Test
+    fun pastExerciseDayWithEveryExerciseIsCompleted() {
+        val monday = wednesday.minusDays(2)
+        val exercises = BodyweightWorkoutSchedule.forDay(monday.dayOfWeek).exercises
+        val completion = ExerciseCompletion(exercises.associate { it.id to true })
+        val week = WeekPlan.build(
+            today = wednesday,
+            goal = goal,
+            schedule = WeeklySchedule.EMPTY,
+            historyStart = wednesday.minusDays(7),
+            records = listOf(
+                DayRecord(
+                    date = monday,
+                    steps = goal,
+                    trackingStatus = TrackingStatus.OK,
+                    exerciseCompletion = completion
+                )
+            ),
+            exerciseTrackingStart = monday
+        )
+
+        assertEquals(DayStatus.COMPLETED, week.first { it.date == monday }.status)
+    }
+
+    @Test
+    fun untrackedLegacyExerciseDayRetainsStepOnlyCompletion() {
+        val monday = wednesday.minusDays(2)
+        val week = WeekPlan.build(
+            today = wednesday,
+            goal = goal,
+            schedule = WeeklySchedule.EMPTY,
+            historyStart = wednesday.minusDays(7),
+            records = listOf(DayRecord(monday, goal, TrackingStatus.OK)),
+            exerciseTrackingStart = wednesday
+        )
+
+        assertEquals(DayStatus.COMPLETED, week.first { it.date == monday }.status)
+    }
+
+    @Test
+    fun sundayRemainsRestEvenWhenTheScheduleSaysExercise() {
+        val sunday = wednesday.plusDays(4)
+        val week = WeekPlan.build(
+            today = wednesday,
+            goal = goal,
+            schedule = WeeklySchedule.EMPTY.withType(sunday.dayOfWeek.value, DayType.EXERCISE),
+            historyStart = wednesday.minusDays(7),
+            records = emptyList()
+        )
+
+        assertEquals(DayType.REST, week.first { it.date == sunday }.dayType)
     }
 }

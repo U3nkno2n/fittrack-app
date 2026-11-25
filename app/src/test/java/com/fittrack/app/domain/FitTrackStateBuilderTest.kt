@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FitTrackStateBuilderTest {
-    private val today = LocalDate.of(2026, 11, 22)
+    private val today = LocalDate.of(2026, 11, 25)
     private val goal = 8_000
     private val historyStart = today.minusDays(10)
     private val schedule = WeeklySchedule.EMPTY.withType(today.dayOfWeek.value, DayType.REST)
@@ -59,5 +59,55 @@ class FitTrackStateBuilderTest {
         assertEquals(DayStatus.PENDING, state.status)
         assertEquals(0, state.currentStreak)
         assertEquals(0, state.longestStreak)
+    }
+
+    @Test
+    fun exerciseDayWithTheGoalButNoCompletedExercisesIsPending() {
+        val exerciseSchedule = WeeklySchedule.EMPTY.withType(
+            today.dayOfWeek.value,
+            DayType.EXERCISE
+        )
+        val state = FitTrackStateBuilder.build(
+            records = listOf(DayRecord(today, goal, TrackingStatus.OK)),
+            schedule = exerciseSchedule,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 0,
+            exerciseTrackingStart = today
+        )
+
+        assertEquals(DayStatus.PENDING, state.status)
+        assertEquals(DayType.EXERCISE, state.dayType)
+        assertEquals(5, state.workoutPlan.exercises.size)
+    }
+
+    @Test
+    fun selectedDateExposesItsOwnStepsAndExerciseCompletion() {
+        val monday = today.minusDays(2)
+        val mondayExercises = BodyweightWorkoutSchedule.forDay(monday.dayOfWeek).exercises
+        val completion = ExerciseCompletion(mapOf(mondayExercises.first().id to true))
+        val state = FitTrackStateBuilder.build(
+            records = listOf(
+                DayRecord(
+                    date = monday,
+                    steps = 4_000,
+                    trackingStatus = TrackingStatus.OK,
+                    exerciseCompletion = completion
+                )
+            ),
+            schedule = WeeklySchedule.EMPTY,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 0,
+            selectedDate = monday,
+            exerciseTrackingStart = monday
+        )
+
+        assertEquals(monday, state.date)
+        assertEquals(4_000, state.steps)
+        assertEquals(DayStatus.MISSED, state.status)
+        assertEquals(completion, state.exerciseCompletion)
     }
 }

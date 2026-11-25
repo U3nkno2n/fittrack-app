@@ -52,6 +52,16 @@ class BodyweightWorkoutScheduleTest {
     }
 
     @Test
+    fun everyPrescribedExerciseHasAStableUniqueIdWithinItsDay() {
+        BodyweightWorkoutSchedule.days.forEach { day ->
+            assertEquals(day.exercises.size, day.exercises.map { it.id }.distinct().size)
+            day.exercises.forEach { exercise ->
+                assertEquals(exercise.name, exercise.id)
+            }
+        }
+    }
+
+    @Test
     fun sundayIsRecoveryDayWithoutExercises() {
         val sunday = BodyweightWorkoutSchedule.forDay(DayOfWeek.SUNDAY)
 

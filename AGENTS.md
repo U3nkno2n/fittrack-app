@@ -18,3 +18,12 @@ Use meaningful, reasonably frequent commits throughout implementation.
 10. Report each commit hash, message, included files, and verification results.
 
 The priority is a clean, understandable development history with independently verified progress — not maximizing commit count.
+
+### Exercise Completion History Compatibility
+
+- The Room v4 migration creates exercise-completion storage without backfilling historical rows.
+- `exercise_tracking_start_epoch_day` is written once on the first post-update launch.
+- Untracked dates before that boundary retain the legacy step-only completion result.
+- Recording any exercise on a legacy date opts that date into the explicit workout rules.
+- Dates on or after the boundary require both the step goal and every prescribed exercise for Exercise days; Rest days require only the step goal.
+- Never infer exercise completion from steps, fabricate historical check-offs, or lower the stored longest-streak high-water mark.

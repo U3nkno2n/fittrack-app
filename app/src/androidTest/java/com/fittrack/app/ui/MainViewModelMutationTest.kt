@@ -10,6 +10,8 @@ import com.fittrack.app.data.AppDatabase
 import com.fittrack.app.data.StepRepository
 import com.fittrack.app.data.TestEnvironment
 import com.fittrack.app.data.TestSettingsStore
+import com.fittrack.app.domain.BodyweightWorkoutSchedule
+import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.WeeklySchedule
 import java.time.Clock
@@ -136,6 +138,45 @@ class MainViewModelMutationTest {
                 state.selectedDate == date.plusDays(1) && state.exerciseCompletion.isEmpty
             }
         }
+    }
+
+    @Test
+    fun exerciseDayCompletesOnlyAfterTheGoalAndEveryExercise() = runBlocking {
+        val repository = StepRepository(database, settingsHolder.store)
+        val application = context.applicationContext as Application
+        val date = LocalDate.of(2026, 11, 23)
+        val clock = Clock.fixed(Instant.parse("2026-11-23T10:00:00Z"), ZoneOffset.UTC)
+        settingsHolder.store.setGoal(8_000)
+        settingsHolder.store.setSetupComplete(true)
+        settingsHolder.store.setHistoryStartEpochDayIfAbsent(date.toEpochDay())
+        settingsHolder.store.setExerciseTrackingStartEpochDayIfAbsent(date.toEpochDay())
+        repository.addSteps(date.toEpochDay(), 8_000)
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                MainViewModel(application, repository, clock) as T
+        }
+        val viewModel = ViewModelProvider(viewModelStore, factory).get(MainViewModel::class.java)
+
+        withTimeout(5_000) {
+            viewModel.uiState.first { state ->
+                state.goal == 8_000 && state.status == DayStatus.PENDING
+            }
+        }
+
+        BodyweightWorkoutSchedule.forDay(date.dayOfWeek).exercises.forEach { exercise ->
+            viewModel.setExerciseCompleted(date, exercise.id, true)
+        }
+
+        withTimeout(5_000) {
+            viewModel.uiState.first { state ->
+                state.status == DayStatus.COMPLETED &&
+                    state.exerciseCompletion.completedCount(
+                        BodyweightWorkoutSchedule.forDay(date.dayOfWeek).exercises
+                    ) == 5
+            }
+        }
+        assertEquals(1, viewModel.uiState.value.currentStreak)
     }
 
     private fun completeSchedule(): WeeklySchedule =

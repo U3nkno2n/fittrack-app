@@ -69,10 +69,16 @@ class MainViewModel @JvmOverloads constructor(
                 val settings = data.settings
                 val goal = settings.goalSteps ?: return@collect
                 val historyStart = settings.historyStartEpochDay?.let { LocalDate.ofEpochDay(it) }
+                val exerciseTrackingStart = settings.exerciseTrackingStartEpochDay?.let {
+                    LocalDate.ofEpochDay(it)
+                }
                 val computed = StreakCalculator.longestStreak(
                     records = buildRecords(data.rows, data.completionRows),
                     goal = goal,
-                    historyStart = historyStart
+                    today = currentDate(),
+                    historyStart = historyStart,
+                    schedule = data.schedule,
+                    exerciseTrackingStart = exerciseTrackingStart
                 )
                 if (computed > settings.longestStreak) {
                     try {
@@ -158,6 +164,9 @@ class MainViewModel @JvmOverloads constructor(
         val today = currentDate()
         val selected = requestedDate ?: today
         val historyStart = settings.historyStartEpochDay?.let { LocalDate.ofEpochDay(it) }
+        val exerciseTrackingStart = settings.exerciseTrackingStartEpochDay?.let {
+            LocalDate.ofEpochDay(it)
+        }
         val records = buildRecords(data.rows, data.completionRows)
         val state = FitTrackStateBuilder.build(
             records = records,
@@ -166,7 +175,8 @@ class MainViewModel @JvmOverloads constructor(
             today = today,
             historyStart = historyStart,
             storedLongestStreak = settings.longestStreak,
-            selectedDate = selected
+            selectedDate = selected,
+            exerciseTrackingStart = exerciseTrackingStart
         )
         val canEditWorkout = state.workoutPlan.requiresExercises &&
             historyStart != null &&
@@ -190,7 +200,8 @@ class MainViewModel @JvmOverloads constructor(
                 goal = goal,
                 schedule = data.schedule,
                 historyStart = historyStart,
-                records = records
+                records = records,
+                exerciseTrackingStart = exerciseTrackingStart
             ),
             today = today,
             selectedDate = selected,
