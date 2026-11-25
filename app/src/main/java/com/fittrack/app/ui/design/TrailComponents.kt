@@ -2,6 +2,7 @@ package com.fittrack.app.ui.design
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -153,20 +154,43 @@ fun TrailStatusLabel(
 }
 
 @Composable
-fun TrailDayTypePill(dayType: String, modifier: Modifier = Modifier) {
+fun TrailDayTypePill(
+    dayType: String,
+    modifier: Modifier = Modifier,
+    outlined: Boolean = false
+) {
     val colors = TrailTheme.colors
     Row(
         modifier = modifier
             .clip(TrailShapes.pill)
-            .background(colors.accent)
+            .background(if (outlined) Color.Transparent else colors.accent)
+            .then(
+                if (outlined) {
+                    Modifier.border(1.dp, colors.ink, TrailShapes.pill)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Canvas(modifier = Modifier.size(7.dp)) {
-            drawCircle(color = colors.onAccent, radius = size.minDimension / 2f)
+            if (outlined) {
+                drawCircle(
+                    color = colors.ink,
+                    radius = size.minDimension / 2f,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                )
+            } else {
+                drawCircle(color = colors.onAccent, radius = size.minDimension / 2f)
+            }
         }
-        Text(text = dayType, style = TrailTheme.typography.label, color = colors.onAccent)
+        Text(
+            text = dayType,
+            style = TrailTheme.typography.label,
+            color = if (outlined) colors.ink else colors.onAccent
+        )
     }
 }
 
