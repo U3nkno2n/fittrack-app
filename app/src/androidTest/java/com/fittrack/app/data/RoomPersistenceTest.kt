@@ -63,6 +63,41 @@ class RoomPersistenceTest {
     }
 
     @Test
+    fun exerciseCompletionSurvivesDatabaseReopen() = runBlocking {
+        repository.setExerciseCompleted(LocalDate.ofEpochDay(day), "Push-ups", true)
+        restartDatabase()
+
+        val completion = database.exerciseCompletionDao().getByDay(day)
+        assertEquals(1, completion.size)
+        assertEquals("Push-ups", completion.first().exerciseId)
+        assertEquals(true, completion.first().completed)
+    }
+
+    @Test
+    fun undoingAnExercisePersistsAsIncomplete() = runBlocking {
+        val date = LocalDate.ofEpochDay(day)
+        repository.setExerciseCompleted(date, "Push-ups", true)
+        repository.setExerciseCompleted(date, "Push-ups", false)
+        restartDatabase()
+
+        val completion = database.exerciseCompletionDao().getByDay(day)
+        assertEquals(1, completion.size)
+        assertEquals(false, completion.first().completed)
+    }
+
+    @Test
+    fun exerciseCompletionIsSpecificToItsCalendarDate() = runBlocking {
+        val date = LocalDate.ofEpochDay(day)
+        repository.setExerciseCompleted(date, "Push-ups", true)
+        repository.setExerciseCompleted(date.plusDays(1), "Push-ups", false)
+
+        assertEquals(1, database.exerciseCompletionDao().getByDay(day).size)
+        assertEquals(true, database.exerciseCompletionDao().getByDay(day).first().completed)
+        assertEquals(1, database.exerciseCompletionDao().getByDay(day + 1).size)
+        assertEquals(false, database.exerciseCompletionDao().getByDay(day + 1).first().completed)
+    }
+
+    @Test
     fun addingStepsTwiceKeepsASingleDailyRecord() = runBlocking {
         repository.addSteps(day, 500)
         repository.addSteps(day, 250)

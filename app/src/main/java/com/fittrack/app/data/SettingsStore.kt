@@ -21,7 +21,8 @@ data class AppSettings(
     val longestStreak: Int = 0,
     val setupComplete: Boolean = false,
     val historyStartEpochDay: Long? = null,
-    val trackingStartedAt: Long? = null
+    val trackingStartedAt: Long? = null,
+    val exerciseTrackingStartEpochDay: Long? = null
 )
 
 class SettingsStore(private val dataStore: DataStore<Preferences>) {
@@ -33,6 +34,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
         val HISTORY_START = longPreferencesKey("history_start_epoch_day")
         val TRACKING_STARTED_AT = longPreferencesKey("tracking_started_at")
+        val EXERCISE_TRACKING_START = longPreferencesKey("exercise_tracking_start_epoch_day")
     }
 
     val settings: Flow<AppSettings> = dataStore.data
@@ -43,7 +45,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
                 longestStreak = preferences[Keys.LONGEST_STREAK] ?: 0,
                 setupComplete = preferences[Keys.SETUP_COMPLETE] ?: false,
                 historyStartEpochDay = preferences[Keys.HISTORY_START],
-                trackingStartedAt = preferences[Keys.TRACKING_STARTED_AT]
+                trackingStartedAt = preferences[Keys.TRACKING_STARTED_AT],
+                exerciseTrackingStartEpochDay = preferences[Keys.EXERCISE_TRACKING_START]
             )
         }
 
@@ -78,6 +81,14 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { preferences ->
             if (preferences[Keys.TRACKING_STARTED_AT] == null) {
                 preferences[Keys.TRACKING_STARTED_AT] = wallMs
+            }
+        }
+    }
+
+    suspend fun setExerciseTrackingStartEpochDayIfAbsent(epochDay: Long) {
+        dataStore.edit { preferences ->
+            if (preferences[Keys.EXERCISE_TRACKING_START] == null) {
+                preferences[Keys.EXERCISE_TRACKING_START] = epochDay
             }
         }
     }

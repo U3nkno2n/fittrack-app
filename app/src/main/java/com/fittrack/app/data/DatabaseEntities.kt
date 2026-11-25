@@ -19,6 +19,17 @@ data class DailyActivityEntity(
     val updatedAt: Long = 0L
 )
 
+@Entity(
+    tableName = "exercise_completion",
+    primaryKeys = ["dateEpochDay", "exerciseId"]
+)
+data class ExerciseCompletionEntity(
+    val dateEpochDay: Long,
+    val exerciseId: String,
+    val completed: Boolean,
+    val updatedAt: Long = 0L
+)
+
 @Entity(tableName = "sensor_state")
 data class SensorStateEntity(
     @PrimaryKey val id: Int = 1,
@@ -59,6 +70,18 @@ interface DailyActivityDao {
 
     @Query("SELECT * FROM daily_activity WHERE dateEpochDay BETWEEN :from AND :to")
     suspend fun getRange(from: Long, to: Long): List<DailyActivityEntity>
+}
+
+@Dao
+interface ExerciseCompletionDao {
+    @Upsert
+    suspend fun upsert(row: ExerciseCompletionEntity)
+
+    @Query("SELECT * FROM exercise_completion WHERE dateEpochDay = :day")
+    suspend fun getByDay(day: Long): List<ExerciseCompletionEntity>
+
+    @Query("SELECT * FROM exercise_completion ORDER BY dateEpochDay")
+    fun observeAll(): Flow<List<ExerciseCompletionEntity>>
 }
 
 @Dao

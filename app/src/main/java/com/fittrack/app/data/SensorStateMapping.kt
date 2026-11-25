@@ -2,6 +2,7 @@ package com.fittrack.app.data
 
 import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.tracking.SensorSnapshot
 import java.time.LocalDate
@@ -29,9 +30,15 @@ fun SensorSnapshot.toEntity(): SensorStateEntity = SensorStateEntity(
     lastSyncAt = lastSyncAt
 )
 
-fun DailyActivityEntity.toDayRecord(): DayRecord = DayRecord(
+fun DailyActivityEntity.toDayRecord(
+    exerciseCompletion: ExerciseCompletion = ExerciseCompletion.EMPTY
+): DayRecord = DayRecord(
     date = LocalDate.ofEpochDay(dateEpochDay),
     steps = steps,
     trackingStatus = TrackingStatus.valueOf(trackingStatus),
-    dayTypeOverride = dayTypeOverride?.let { DayType.valueOf(it) }
+    dayTypeOverride = dayTypeOverride?.let { DayType.valueOf(it) },
+    exerciseCompletion = exerciseCompletion
 )
+
+fun List<ExerciseCompletionEntity>.toExerciseCompletion(): ExerciseCompletion =
+    ExerciseCompletion(associate { it.exerciseId to it.completed })

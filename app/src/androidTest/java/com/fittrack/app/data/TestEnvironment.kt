@@ -22,7 +22,11 @@ class TestSettingsStore(val store: SettingsStore, private val scope: CoroutineSc
 object TestEnvironment {
     fun database(context: Context, name: String): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(FitTrackMigrations.MIGRATION_1_2, FitTrackMigrations.MIGRATION_2_3)
+            .addMigrations(
+                FitTrackMigrations.MIGRATION_1_2,
+                FitTrackMigrations.MIGRATION_2_3,
+                FitTrackMigrations.MIGRATION_3_4
+            )
             .build()
 
     fun settings(context: Context, name: String, reset: Boolean = true): TestSettingsStore {

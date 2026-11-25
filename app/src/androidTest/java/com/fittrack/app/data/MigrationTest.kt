@@ -34,6 +34,21 @@ class MigrationTest {
     }
 
     @Test
+    fun migratingFromVersion3PreservesHistoryWithoutFabricatingExerciseCompletion() = runBlocking {
+        createVersion3Database()
+
+        val database = TestEnvironment.database(context, databaseName)
+        val dailyRow = database.dailyActivityDao().getByDay(20_779L)
+        assertNotNull(dailyRow)
+        assertEquals(3_831, dailyRow?.steps)
+        assertEquals("OK", dailyRow?.trackingStatus)
+        assertEquals(7, database.weeklyScheduleDao().getAll().size)
+        assertNotNull(database.trackingSessionDao().get())
+        assertTrue(database.exerciseCompletionDao().getByDay(20_779L).isEmpty())
+        database.close()
+    }
+
+    @Test
     fun migratingFromVersion2PreservesExistingData() = runBlocking {
         createVersion2Database()
 
@@ -76,6 +91,49 @@ class MigrationTest {
         assertEquals(0, database.weeklyScheduleDao().getAll().size)
         assertNull(database.trackingSessionDao().get())
         database.close()
+    }
+
+    private fun createVersion3Database() {
+        val db = SQLiteDatabase.openOrCreateDatabase(databaseFile, null)
+        db.version = 3
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `daily_activity` (`dateEpochDay` INTEGER NOT NULL, " +
+                "`steps` INTEGER NOT NULL, `trackingStatus` TEXT NOT NULL, `attribution` TEXT, " +
+                "`classificationEdited` INTEGER NOT NULL DEFAULT 0, `dayTypeOverride` TEXT, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`dateEpochDay`))"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sensor_state` (`id` INTEGER NOT NULL, `epochId` INTEGER NOT NULL, " +
+                "`lastRawCounter` REAL NOT NULL, `lastEventMonoNs` INTEGER NOT NULL, " +
+                "`lastEventWallMs` INTEGER NOT NULL, `anchorMonoNs` INTEGER NOT NULL, " +
+                "`anchorWallMs` INTEGER NOT NULL, `zoneId` TEXT NOT NULL, `lastSyncAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `weekly_schedule` (`dayOfWeek` INTEGER NOT NULL, " +
+                "`dayType` TEXT NOT NULL, PRIMARY KEY(`dayOfWeek`))"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `tracking_session` (`id` INTEGER NOT NULL, `active` INTEGER NOT NULL, " +
+                "`startedAt` INTEGER NOT NULL, `endedAt` INTEGER, PRIMARY KEY(`id`))"
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                "VALUES(42, '544bc82febe7bea4f0d0162174c41ee1')"
+        )
+        db.execSQL(
+            "INSERT INTO daily_activity VALUES (20779, 3831, 'OK', NULL, 0, NULL, 1795370858851)"
+        )
+        db.execSQL(
+            "INSERT INTO sensor_state VALUES (1, 1795356749121, 52199.0, 405319335484240, " +
+                "1795369855042, 405314376491286, 1795369850084, 'Asia/Calcutta', 1795369855052)"
+        )
+        (1..7).forEach { day ->
+            db.execSQL("INSERT INTO weekly_schedule VALUES ($day, 'EXERCISE')")
+        }
+        db.execSQL("INSERT INTO tracking_session VALUES (1, 0, 1795369855052, NULL)")
+        db.close()
     }
 
     private fun createVersion2Database() {

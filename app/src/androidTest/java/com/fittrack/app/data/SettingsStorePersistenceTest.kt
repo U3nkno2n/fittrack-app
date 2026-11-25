@@ -63,9 +63,12 @@ class SettingsStorePersistenceTest {
         store.store.setHistoryStartEpochDayIfAbsent(200L)
         store.store.setTrackingStartedAtIfAbsent(300L)
         store.store.setTrackingStartedAtIfAbsent(400L)
+        store.store.setExerciseTrackingStartEpochDayIfAbsent(500L)
+        store.store.setExerciseTrackingStartEpochDayIfAbsent(600L)
         val settings = store.store.current()
         assertEquals(100L, settings.historyStartEpochDay)
         assertEquals(300L, settings.trackingStartedAt)
+        assertEquals(500L, settings.exerciseTrackingStartEpochDay)
         store.release()
     }
 
@@ -77,6 +80,7 @@ class SettingsStorePersistenceTest {
         assertEquals(0, settings.longestStreak)
         assertNull(settings.historyStartEpochDay)
         assertNull(settings.trackingStartedAt)
+        assertNull(settings.exerciseTrackingStartEpochDay)
         store.release()
     }
 }

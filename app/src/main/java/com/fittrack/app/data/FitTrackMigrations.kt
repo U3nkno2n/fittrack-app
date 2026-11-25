@@ -24,4 +24,15 @@ object FitTrackMigrations {
             )
         }
     }
+
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `exercise_completion` " +
+                    "(`dateEpochDay` INTEGER NOT NULL, `exerciseId` TEXT NOT NULL, " +
+                    "`completed` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`dateEpochDay`, `exerciseId`))"
+            )
+        }
+    }
 }

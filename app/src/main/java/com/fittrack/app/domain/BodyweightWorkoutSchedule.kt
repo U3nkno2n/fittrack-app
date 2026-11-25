@@ -33,7 +33,8 @@ sealed interface ExercisePrescription {
 
 data class WorkoutExercise(
     val name: String,
-    val prescription: ExercisePrescription
+    val prescription: ExercisePrescription,
+    val id: String = name
 )
 
 data class WorkoutDay(

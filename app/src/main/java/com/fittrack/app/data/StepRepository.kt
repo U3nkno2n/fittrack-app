@@ -17,6 +17,7 @@ class StepRepository(
     private val settingsStore: SettingsStore
 ) {
     private val dailyDao = database.dailyActivityDao()
+    private val exerciseCompletionDao = database.exerciseCompletionDao()
     private val sensorDao = database.sensorStateDao()
     private val scheduleDao = database.weeklyScheduleDao()
     private val sessionDao = database.trackingSessionDao()
@@ -28,6 +29,9 @@ class StepRepository(
     }
 
     val dailyRowsFlow: Flow<List<DailyActivityEntity>> = dailyDao.observeAll()
+
+    val exerciseCompletionRowsFlow: Flow<List<ExerciseCompletionEntity>> =
+        exerciseCompletionDao.observeAll()
 
     fun observeToday(): Flow<DailyActivityEntity?> =
         dailyDao.observeAll().map { rows -> rows.firstOrNull { it.dateEpochDay == LocalDate.now().toEpochDay() } }
@@ -57,6 +61,22 @@ class StepRepository(
             )
             sensorDao.upsert(state)
         }
+    }
+
+    suspend fun setExerciseCompleted(
+        date: LocalDate,
+        exerciseId: String,
+        completed: Boolean
+    ) {
+        require(exerciseId.isNotBlank()) { "Exercise id must not be blank" }
+        exerciseCompletionDao.upsert(
+            ExerciseCompletionEntity(
+                dateEpochDay = date.toEpochDay(),
+                exerciseId = exerciseId,
+                completed = completed,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
     }
 
     suspend fun setTrackingStatus(day: Long, status: TrackingStatus) {
@@ -132,6 +152,9 @@ class StepRepository(
 
     suspend fun setTrackingStartedAtIfAbsent(wallMs: Long) =
         settingsStore.setTrackingStartedAtIfAbsent(wallMs)
+
+    suspend fun setExerciseTrackingStartEpochDayIfAbsent(epochDay: Long) =
+        settingsStore.setExerciseTrackingStartEpochDayIfAbsent(epochDay)
 
     suspend fun loadTrackingSession(): TrackingSessionEntity? = sessionDao.get()
 

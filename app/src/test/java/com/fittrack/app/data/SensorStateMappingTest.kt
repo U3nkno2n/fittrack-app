@@ -1,9 +1,11 @@
 package com.fittrack.app.data
 
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.TrackingStatus
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -69,6 +71,26 @@ class SensorStateMappingTest {
             dayTypeOverride = DayType.REST.name
         ).toDayRecord()
         assertEquals(DayType.REST, record.dayTypeOverride)
+    }
+
+    @Test
+    fun exerciseCompletionRowsAreMappedWithoutLosingUndoState() {
+        val completion = listOf(
+            ExerciseCompletionEntity(
+                dateEpochDay = 20_779L,
+                exerciseId = "Push-ups",
+                completed = true
+            ),
+            ExerciseCompletionEntity(
+                dateEpochDay = 20_779L,
+                exerciseId = "Plank",
+                completed = false
+            )
+        ).toExerciseCompletion()
+
+        assertEquals(true, completion.states["Push-ups"])
+        assertEquals(false, completion.states["Plank"])
+        assertFalse(completion.isEmpty)
     }
 
     @Test
