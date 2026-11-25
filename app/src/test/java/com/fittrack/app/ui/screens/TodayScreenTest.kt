@@ -37,6 +37,13 @@ class TodayScreenTest {
     }
 
     @Test
+    fun workoutProgressUsesCompletedAndPrescribedCounts() {
+        assertEquals("0/5 completed", workoutProgressLabel(completed = 0, total = 5))
+        assertEquals("3/5 completed", workoutProgressLabel(completed = 3, total = 5))
+        assertEquals("5/5 completed", workoutProgressLabel(completed = 5, total = 5))
+    }
+
+    @Test
     fun configuredDayTypeDeterminesRecoveryLayout() {
         assertFalse(isRecoveryDay(DayType.EXERCISE))
         assertTrue(isRecoveryDay(DayType.REST))

@@ -3,9 +3,11 @@ package com.fittrack.app.ui
 import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.StatusDerivation
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
+import com.fittrack.app.domain.WorkoutPlan
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -35,7 +37,11 @@ data class FitTrackUiState(
     val trackingStartedAt: Long? = null,
     val historyStartEpochDay: Long? = null,
     val week: List<WeekDayUi> = emptyList(),
-    val today: LocalDate = LocalDate.now()
+    val today: LocalDate = LocalDate.now(),
+    val selectedDate: LocalDate = today,
+    val workoutPlan: WorkoutPlan? = null,
+    val exerciseCompletion: ExerciseCompletion = ExerciseCompletion.EMPTY,
+    val canEditWorkout: Boolean = true
 )
 
 object WeekPlan {

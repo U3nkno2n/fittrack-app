@@ -160,7 +160,14 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                 .statusBarsPadding()
                 .padding(bottom = NAV_BAR_SPACE)
             when (tab) {
-                TrailTab.TODAY -> TodayScreen(state = state, modifier = screenModifier)
+                TrailTab.TODAY -> TodayScreen(
+                    state = state,
+                    onSelectDate = viewModel::selectDate,
+                    onExerciseToggle = { exerciseId, completed ->
+                        viewModel.setExerciseCompleted(state.selectedDate, exerciseId, completed)
+                    },
+                    modifier = screenModifier
+                )
                 TrailTab.WEEK -> WeekScreen(
                     state = state,
                     onSetDayType = { date, dayType -> viewModel.setDayTypeOverride(date, dayType) },

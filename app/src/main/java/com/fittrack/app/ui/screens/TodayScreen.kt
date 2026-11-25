@@ -1,56 +1,73 @@
 package com.fittrack.app.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.fittrack.app.domain.BodyweightWorkoutSchedule
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.ExercisePrescription
 import com.fittrack.app.domain.TrackingStatus
-import com.fittrack.app.domain.WorkoutDay
 import com.fittrack.app.domain.WorkoutExercise
+import com.fittrack.app.domain.WorkoutPlan
+import com.fittrack.app.domain.WorkoutPlanner
 import com.fittrack.app.domain.WorkoutTimeUnit
 import com.fittrack.app.ui.FitTrackUiState
+import com.fittrack.app.ui.WeekDayUi
 import com.fittrack.app.ui.design.TrailDayTypePill
 import com.fittrack.app.ui.design.TrailDivider
 import com.fittrack.app.ui.design.TrailMetric
+import com.fittrack.app.ui.design.TrailShapes
 import com.fittrack.app.ui.design.TrailSpace
 import com.fittrack.app.ui.design.TrailStatusLabel
 import com.fittrack.app.ui.design.TrailTheme
 import com.fittrack.app.ui.trail.TrailProgressIndicator
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val dateFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 
 @Composable
-fun TodayScreen(state: FitTrackUiState, modifier: Modifier = Modifier) {
+fun TodayScreen(
+    state: FitTrackUiState,
+    onSelectDate: (LocalDate) -> Unit = {},
+    onExerciseToggle: (String, Boolean) -> Unit = { _, _ -> },
+    modifier: Modifier = Modifier
+) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
     val goal = state.goal ?: 0
     val percent = if (goal > 0) (state.steps * 100) / goal else 0
-    val workoutDay = BodyweightWorkoutSchedule.forDay(state.today.dayOfWeek)
-    val isRecovery = isRecoveryDay(state.dayType)
+    val workoutPlan = state.workoutPlan
+        ?: WorkoutPlanner.forDate(state.selectedDate, state.dayType)
+    val isRecovery = workoutPlan.dayType == DayType.REST
 
     Column(
         modifier = modifier
@@ -66,7 +83,7 @@ fun TodayScreen(state: FitTrackUiState, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = state.today.format(dateFormatter),
+                text = state.selectedDate.format(dateFormatter),
                 style = typography.title,
                 color = colors.ink
             )
@@ -76,14 +93,26 @@ fun TodayScreen(state: FitTrackUiState, modifier: Modifier = Modifier) {
             )
         }
 
-        Spacer(modifier = Modifier.height(34.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        WeekDateSelector(
+            days = state.week,
+            selectedDate = state.selectedDate,
+            onSelectDate = onSelectDate
+        )
+
+        Spacer(modifier = Modifier.height(26.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = "Steps today", style = typography.label, color = colors.muted)
+            Text(
+                text = if (state.selectedDate == state.today) "Steps today" else "Steps",
+                style = typography.label,
+                color = colors.muted
+            )
             TrailStatusLabel(
                 text = trackingLabel(state.trackingStatus),
                 dotColor = if (state.trackingStatus == TrackingStatus.OK) {
@@ -154,17 +183,72 @@ fun TodayScreen(state: FitTrackUiState, modifier: Modifier = Modifier) {
         if (isRecovery) {
             RecoverySection()
         } else {
-            WorkoutSection(workoutDay)
+            WorkoutSection(
+                plan = workoutPlan,
+                completion = state.exerciseCompletion,
+                canEdit = state.canEditWorkout,
+                onExerciseToggle = onExerciseToggle
+            )
         }
     }
 }
 
 @Composable
-private fun WorkoutSection(workoutDay: WorkoutDay) {
+private fun WeekDateSelector(
+    days: List<WeekDayUi>,
+    selectedDate: LocalDate,
+    onSelectDate: (LocalDate) -> Unit
+) {
+    if (days.isEmpty()) return
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
 
-    Text(text = "Today's workout", style = typography.body, color = colors.inkSoft)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        days.forEach { day ->
+            val selected = day.date == selectedDate
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(TrailShapes.pill)
+                    .background(if (selected) colors.accent else colors.surface)
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = { onSelectDate(day.date) }
+                    )
+                    .padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = day.dayOfWeek.name.take(2),
+                    style = typography.caption,
+                    color = if (selected) colors.onAccent else colors.muted
+                )
+                Text(
+                    text = day.date.dayOfMonth.toString(),
+                    style = typography.label,
+                    color = if (selected) colors.onAccent else colors.inkSoft
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkoutSection(
+    plan: WorkoutPlan,
+    completion: ExerciseCompletion,
+    canEdit: Boolean,
+    onExerciseToggle: (String, Boolean) -> Unit
+) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+    val completedCount = completion.completedCount(plan.exercises)
+
+    Text(text = "Workout", style = typography.body, color = colors.inkSoft)
     Spacer(modifier = Modifier.height(8.dp))
 
     Row(
@@ -172,21 +256,47 @@ private fun WorkoutSection(workoutDay: WorkoutDay) {
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = workoutDay.focus, style = typography.title, color = colors.ink)
+        Text(text = plan.focus, style = typography.title, color = colors.ink)
         Text(
-            text = "${workoutDay.exercises.size} exercises",
+            text = workoutProgressLabel(completedCount, plan.exercises.size),
             style = typography.label,
             color = colors.muted
         )
     }
 
+    Spacer(modifier = Modifier.height(10.dp))
+
+    LinearProgressIndicator(
+        progress = {
+            if (plan.exercises.isEmpty()) 0f else completedCount.toFloat() / plan.exercises.size
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(TrailShapes.pill),
+        color = colors.accent,
+        trackColor = colors.rule.copy(alpha = 0.35f)
+    )
+
     Spacer(modifier = Modifier.height(12.dp))
 
-    workoutDay.exercises.forEachIndexed { index, exercise ->
-        WorkoutExerciseRow(
-            exercise = exercise,
-            isLast = index == workoutDay.exercises.lastIndex
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(TrailShapes.sheet)
+            .background(colors.surface)
+    ) {
+        plan.exercises.forEachIndexed { index, exercise ->
+            WorkoutExerciseRow(
+                exercise = exercise,
+                isCompleted = completion.states[exercise.id] == true,
+                enabled = canEdit,
+                onToggle = { onExerciseToggle(exercise.id, it) }
+            )
+            if (index != plan.exercises.lastIndex) {
+                TrailDivider(modifier = Modifier.padding(horizontal = 14.dp))
+            }
+        }
     }
 }
 
@@ -200,55 +310,67 @@ private fun RecoverySection() {
     Text(text = "Rest", style = typography.display, color = colors.ink)
     Spacer(modifier = Modifier.height(14.dp))
     Text(
-        text = "No workout planned today,\nLet your body recover.",
+        text = "No workout planned,\nLet your body recover.",
         style = typography.body,
         color = colors.muted
     )
 }
 
 @Composable
-private fun WorkoutExerciseRow(exercise: WorkoutExercise, isLast: Boolean) {
+private fun WorkoutExerciseRow(
+    exercise: WorkoutExercise,
+    isCompleted: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.Top
+            .heightIn(min = 64.dp)
+            .toggleable(
+                value = isCompleted,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onToggle
+            )
+            .semantics(mergeDescendants = true) {
+                stateDescription = if (isCompleted) "Completed" else "Not completed"
+            }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .width(24.dp)
-                .fillMaxHeight()
-        ) {
+        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val centerX = size.width / 2f
-                val markerY = 11.dp.toPx()
-                val lineEnd = if (isLast) markerY else size.height
-                drawLine(
-                    color = colors.ink,
-                    start = Offset(centerX, 0f),
-                    end = Offset(centerX, lineEnd),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(color = colors.background, radius = 9.dp.toPx(), center = Offset(centerX, markerY))
+                val radius = size.minDimension / 2f
+                drawCircle(color = if (isCompleted) colors.accent else colors.surface)
                 drawCircle(
-                    color = colors.ink,
-                    radius = 8.dp.toPx(),
-                    center = Offset(centerX, markerY),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                    color = if (isCompleted) colors.onAccent else colors.rule,
+                    radius = radius - 1.dp.toPx(),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
                 )
+                if (isCompleted) {
+                    val start = Offset(size.width * 0.28f, size.height * 0.52f)
+                    val middle = Offset(size.width * 0.45f, size.height * 0.68f)
+                    val end = Offset(size.width * 0.74f, size.height * 0.34f)
+                    drawLine(colors.onAccent, start, middle, 1.8.dp.toPx(), StrokeCap.Round)
+                    drawLine(colors.onAccent, middle, end, 1.8.dp.toPx(), StrokeCap.Round)
+                }
             }
         }
 
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 8.dp, end = 12.dp, bottom = 8.dp)
+                .padding(start = 12.dp, end = 10.dp)
         ) {
-            Text(text = exercise.name, style = typography.body, color = colors.ink)
+            Text(
+                text = exercise.name,
+                style = typography.body,
+                color = if (isCompleted) colors.muted else colors.ink
+            )
             val detail = exercise.prescription.detail()
             if (detail != null) {
                 Text(
@@ -264,8 +386,7 @@ private fun WorkoutExerciseRow(exercise: WorkoutExercise, isLast: Boolean) {
             text = prescriptionLabel(exercise.prescription),
             style = typography.label,
             color = colors.muted,
-            textAlign = TextAlign.End,
-            modifier = Modifier.padding(top = 2.dp)
+            textAlign = TextAlign.End
         )
     }
 }
@@ -280,6 +401,8 @@ internal fun prescriptionLabel(prescription: ExercisePrescription): String = whe
 }
 
 internal fun isRecoveryDay(dayType: DayType): Boolean = dayType == DayType.REST
+
+internal fun workoutProgressLabel(completed: Int, total: Int): String = "$completed/$total completed"
 
 private fun ExercisePrescription.detail(): String? = when (this) {
     is ExercisePrescription.Repetitions -> detail

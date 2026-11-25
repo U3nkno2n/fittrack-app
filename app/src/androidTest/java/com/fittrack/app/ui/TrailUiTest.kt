@@ -15,9 +15,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fittrack.app.domain.DayRecord
+import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
+import com.fittrack.app.domain.WorkoutPlanner
 import com.fittrack.app.ui.design.TrailBottomBar
 import com.fittrack.app.ui.design.TrailTab
 import com.fittrack.app.ui.design.TrailTheme
@@ -70,6 +73,106 @@ class TrailUiTest {
         )
         composeRule.setContent { TrailTheme { TodayScreen(state = state) } }
         composeRule.onNodeWithText("Partial tracking").assertIsDisplayed()
+    }
+
+    @Test
+    fun workoutRowsToggleCompletionAndUpdateProgress() {
+        val monday = LocalDate.of(2026, 11, 23)
+        val plan = WorkoutPlanner.forDate(monday, DayType.EXERCISE)
+        var completion by mutableStateOf(ExerciseCompletion.EMPTY)
+        composeRule.setContent {
+            TrailTheme {
+                TodayScreen(
+                    state = FitTrackUiState(
+                        setupComplete = true,
+                        goal = 10_000,
+                        today = monday,
+                        selectedDate = monday,
+                        workoutPlan = plan,
+                        exerciseCompletion = completion,
+                        canEditWorkout = true
+                    ),
+                    onExerciseToggle = { exerciseId, completed ->
+                        completion = ExerciseCompletion(completion.states + (exerciseId to completed))
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("0/5 completed").assertIsDisplayed()
+        composeRule.onNodeWithText("Push-ups").performScrollTo().performClick()
+        composeRule.onNodeWithText("1/5 completed").assertIsDisplayed()
+        composeRule.onNodeWithText("Push-ups").performScrollTo().performClick()
+        composeRule.onNodeWithText("0/5 completed").assertIsDisplayed()
+    }
+
+    @Test
+    fun restDaysDoNotShowAnExerciseChecklist() {
+        val sunday = LocalDate.of(2026, 11, 29)
+        val plan = WorkoutPlanner.forDate(sunday, DayType.EXERCISE)
+        composeRule.setContent {
+            TrailTheme {
+                TodayScreen(
+                    state = FitTrackUiState(
+                        setupComplete = true,
+                        goal = 10_000,
+                        today = sunday,
+                        selectedDate = sunday,
+                        dayType = DayType.REST,
+                        workoutPlan = plan
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Rest").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("Push-ups").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun changingTheDateReportsTheSelectedCalendarDate() {
+        val monday = LocalDate.of(2026, 11, 23)
+        val tuesday = monday.plusDays(1)
+        var selectedDate by mutableStateOf(monday)
+        val week = listOf(
+            WeekDayUi(
+                date = monday,
+                dayOfWeek = monday.dayOfWeek,
+                steps = 0,
+                status = DayStatus.PENDING,
+                dayType = DayType.EXERCISE,
+                trackingStatus = TrackingStatus.OK,
+                hasOverride = false,
+                isToday = true
+            ),
+            WeekDayUi(
+                date = tuesday,
+                dayOfWeek = tuesday.dayOfWeek,
+                steps = 0,
+                status = DayStatus.PENDING,
+                dayType = DayType.EXERCISE,
+                trackingStatus = TrackingStatus.OK,
+                hasOverride = false,
+                isToday = false
+            )
+        )
+        composeRule.setContent {
+            TrailTheme {
+                TodayScreen(
+                    state = FitTrackUiState(
+                        setupComplete = true,
+                        goal = 10_000,
+                        today = monday,
+                        selectedDate = selectedDate,
+                        week = week
+                    ),
+                    onSelectDate = { selectedDate = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("TU").performClick()
+        composeRule.runOnIdle { assertEquals(tuesday, selectedDate) }
     }
 
     @Test

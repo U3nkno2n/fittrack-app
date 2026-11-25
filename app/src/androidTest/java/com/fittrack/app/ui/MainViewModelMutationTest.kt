@@ -12,7 +12,10 @@ import com.fittrack.app.data.TestEnvironment
 import com.fittrack.app.data.TestSettingsStore
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.WeeklySchedule
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -89,6 +92,50 @@ class MainViewModelMutationTest {
             }
         }
         assertNull(database.dailyActivityDao().getByDay(date.toEpochDay())?.dayTypeOverride)
+    }
+
+    @Test
+    fun exerciseCompletionIsPersistedForTheSelectedCalendarDate() = runBlocking {
+        val repository = StepRepository(database, settingsHolder.store)
+        val application = context.applicationContext as Application
+        val date = LocalDate.of(2026, 11, 23)
+        val clock = Clock.fixed(Instant.parse("2026-11-23T10:00:00Z"), ZoneOffset.UTC)
+        settingsHolder.store.setGoal(8_000)
+        settingsHolder.store.setSetupComplete(true)
+        settingsHolder.store.setHistoryStartEpochDayIfAbsent(date.toEpochDay())
+        settingsHolder.store.setExerciseTrackingStartEpochDayIfAbsent(date.toEpochDay())
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                MainViewModel(application, repository, clock) as T
+        }
+        val viewModel = ViewModelProvider(viewModelStore, factory).get(MainViewModel::class.java)
+
+        withTimeout(5_000) {
+            viewModel.uiState.first { state ->
+                state.goal == 8_000 && state.selectedDate == date
+            }
+        }
+
+        viewModel.setExerciseCompleted(date, "Push-ups", true)
+
+        withTimeout(5_000) {
+            viewModel.uiState.first { state ->
+                state.exerciseCompletion.states["Push-ups"] == true
+            }
+        }
+        assertEquals(
+            true,
+            database.exerciseCompletionDao().getByDay(date.toEpochDay()).first().completed
+        )
+
+        viewModel.selectDate(date.plusDays(1))
+
+        withTimeout(5_000) {
+            viewModel.uiState.first { state ->
+                state.selectedDate == date.plusDays(1) && state.exerciseCompletion.isEmpty
+            }
+        }
     }
 
     private fun completeSchedule(): WeeklySchedule =

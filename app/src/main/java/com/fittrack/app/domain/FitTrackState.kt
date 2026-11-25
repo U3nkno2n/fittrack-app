@@ -10,7 +10,9 @@ data class FitTrackDayState(
     val estimatedKcal: Double,
     val currentStreak: Int,
     val longestStreak: Int,
-    val trackingStatus: TrackingStatus
+    val trackingStatus: TrackingStatus,
+    val workoutPlan: WorkoutPlan,
+    val exerciseCompletion: ExerciseCompletion
 )
 
 object FitTrackStateBuilder {
@@ -20,31 +22,38 @@ object FitTrackStateBuilder {
         goal: Int,
         today: LocalDate,
         historyStart: LocalDate?,
-        storedLongestStreak: Int
+        storedLongestStreak: Int,
+        selectedDate: LocalDate = today
     ): FitTrackDayState {
-        val todayRecord = records.firstOrNull { it.date == today }
-        val steps = todayRecord?.steps ?: 0
+        val selectedRecord = records.firstOrNull { it.date == selectedDate }
+        val steps = selectedRecord?.steps ?: 0
         val status = if (goal <= 0) {
             DayStatus.PENDING
         } else {
             StatusDerivation.statusOf(
-                record = todayRecord ?: DayRecord(today, 0, TrackingStatus.OK),
+                record = selectedRecord ?: DayRecord(selectedDate, 0, TrackingStatus.OK),
                 goal = goal,
                 today = today,
                 historyStart = historyStart
             )
         }
+        val workoutPlan = WorkoutPlanner.forDate(
+            date = selectedDate,
+            scheduledType = schedule.effectiveType(selectedDate, selectedRecord?.dayTypeOverride)
+        )
         val currentStreak = StreakCalculator.currentStreak(records, goal, today, historyStart)
         val computedLongest = StreakCalculator.longestStreak(records, goal, historyStart)
         return FitTrackDayState(
-            date = today,
+            date = selectedDate,
             steps = steps,
             status = status,
-            dayType = schedule.effectiveType(today, todayRecord?.dayTypeOverride),
+            dayType = workoutPlan.dayType,
             estimatedKcal = CalorieEstimator.estimateKcal(steps),
             currentStreak = currentStreak,
             longestStreak = StreakCalculator.mergeHighWater(storedLongestStreak, computedLongest),
-            trackingStatus = todayRecord?.trackingStatus ?: TrackingStatus.OK
+            trackingStatus = selectedRecord?.trackingStatus ?: TrackingStatus.OK,
+            workoutPlan = workoutPlan,
+            exerciseCompletion = selectedRecord?.exerciseCompletion ?: ExerciseCompletion.EMPTY
         )
     }
 }
