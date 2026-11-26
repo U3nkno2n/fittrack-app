@@ -153,7 +153,7 @@ class StepRepository(
     suspend fun setTrackingStartedAtIfAbsent(wallMs: Long) =
         settingsStore.setTrackingStartedAtIfAbsent(wallMs)
 
-    suspend fun setExerciseTrackingStartEpochDayIfAbsent(epochDay: Long) =
+    suspend fun setExerciseTrackingStartEpochDayIfAbsent(epochDay: Long): Long =
         settingsStore.setExerciseTrackingStartEpochDayIfAbsent(epochDay)
 
     suspend fun loadTrackingSession(): TrackingSessionEntity? = sessionDao.get()

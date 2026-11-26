@@ -85,11 +85,12 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun setExerciseTrackingStartEpochDayIfAbsent(epochDay: Long) {
-        dataStore.edit { preferences ->
+    suspend fun setExerciseTrackingStartEpochDayIfAbsent(epochDay: Long): Long {
+        val preferences = dataStore.edit { preferences ->
             if (preferences[Keys.EXERCISE_TRACKING_START] == null) {
                 preferences[Keys.EXERCISE_TRACKING_START] = epochDay
             }
         }
+        return checkNotNull(preferences[Keys.EXERCISE_TRACKING_START])
     }
 }

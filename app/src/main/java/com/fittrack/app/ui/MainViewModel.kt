@@ -24,11 +24,15 @@ import com.fittrack.app.tracking.markTrackingUnavailable
 import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -41,6 +45,13 @@ class MainViewModel @JvmOverloads constructor(
 
     private val selectedDate = MutableStateFlow<LocalDate?>(null)
 
+    private val exerciseTrackingBoundary = ExerciseTrackingBoundary(
+        scope = viewModelScope,
+        candidateEpochDay = currentDate().toEpochDay(),
+        initialize = repository::setExerciseTrackingStartEpochDayIfAbsent,
+        onFailure = { error -> Log.e(TAG, "Failed to initialize exercise tracking boundary", error) }
+    )
+
     private val appData = combine(
         repository.settingsFlow,
         repository.scheduleFlow,
@@ -50,28 +61,25 @@ class MainViewModel @JvmOverloads constructor(
         AppData(settings, schedule, rows, completionRows)
     }
 
-    private val source = combine(appData, selectedDate) { data, requestedDate ->
-        data to requestedDate
+    private val source = combineWithInitializedBoundary(
+        source = combine(appData, selectedDate) { data, requestedDate ->
+            data to requestedDate
+        },
+        boundary = exerciseTrackingBoundary.values
+    ) { (data, requestedDate), boundary ->
+        Triple(data, requestedDate, boundary)
     }
 
     val uiState: StateFlow<FitTrackUiState> = source
-        .map { (data, requestedDate) -> buildState(data, requestedDate) }
+        .map { (data, requestedDate, boundary) -> buildState(data, requestedDate, boundary) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FitTrackUiState())
 
     init {
         viewModelScope.launch {
-            persist("exercise tracking boundary") {
-                repository.setExerciseTrackingStartEpochDayIfAbsent(currentDate().toEpochDay())
-            }
-        }
-        viewModelScope.launch {
-            source.collect { (data, _) ->
+            source.collect { (data, _, exerciseTrackingStart) ->
                 val settings = data.settings
                 val goal = settings.goalSteps ?: return@collect
                 val historyStart = settings.historyStartEpochDay?.let { LocalDate.ofEpochDay(it) }
-                val exerciseTrackingStart = settings.exerciseTrackingStartEpochDay?.let {
-                    LocalDate.ofEpochDay(it)
-                }
                 val computed = StreakCalculator.longestStreak(
                     records = buildRecords(data.rows, data.completionRows),
                     goal = goal,
@@ -157,16 +165,14 @@ class MainViewModel @JvmOverloads constructor(
 
     private fun buildState(
         data: AppData,
-        requestedDate: LocalDate?
+        requestedDate: LocalDate?,
+        exerciseTrackingStart: LocalDate
     ): FitTrackUiState {
         val settings = data.settings
         val goal = settings.goalSteps ?: 0
         val today = currentDate()
         val selected = requestedDate ?: today
         val historyStart = settings.historyStartEpochDay?.let { LocalDate.ofEpochDay(it) }
-        val exerciseTrackingStart = settings.exerciseTrackingStartEpochDay?.let {
-            LocalDate.ofEpochDay(it)
-        }
         val records = buildRecords(data.rows, data.completionRows)
         val state = FitTrackStateBuilder.build(
             records = records,
@@ -249,3 +255,34 @@ class MainViewModel @JvmOverloads constructor(
         private const val TAG = "FitTrack"
     }
 }
+
+internal class ExerciseTrackingBoundary(
+    scope: CoroutineScope,
+    candidateEpochDay: Long,
+    initialize: suspend (Long) -> Long,
+    private val onFailure: (Throwable) -> Unit = {}
+) {
+    private val initialized = scope.async {
+        try {
+            Result.success(LocalDate.ofEpochDay(initialize(candidateEpochDay)))
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            onFailure(error)
+            Result.failure(error)
+        }
+    }
+
+    val values: Flow<LocalDate> = flow {
+        val result = initialized.await()
+        if (result.isSuccess) {
+            emit(result.getOrThrow())
+        }
+    }
+}
+
+internal fun <T, R> combineWithInitializedBoundary(
+    source: Flow<T>,
+    boundary: Flow<LocalDate>,
+    transform: suspend (T, LocalDate) -> R
+): Flow<R> = combine(source, boundary, transform)
