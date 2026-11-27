@@ -1,0 +1,122 @@
+# FitTrack Autonomous Completion Progress
+
+Living log for the A–F completion mission. One section per phase: finding, fix,
+verification, commit.
+
+## Ground rules
+
+- Local-first app. Step counter is the source of truth for steps.
+- Never fabricate history, exercise completion, or streak days.
+- Longest streak is a permanent high-water mark; it is never lowered.
+- Room data and migration compatibility must survive every change.
+- No device installs, uninstalls, updates, reboots, or data clears on the user's
+  phone. Instrumentation runs against the already-installed release build.
+- Protected file (never stage, modify, commit, or discard):
+  `app/src/androidTest/java/com/fittrack/app/ui/MainViewModelMutationTest.kt`.
+
+## Tooling constraints
+
+- No `/dev/kvm` and no emulator system images: instrumentation cannot run
+  against a debug target app on this machine.
+- Workaround: build the debug `androidTest` APK, re-sign it with the release
+  key (`/tmp/opencode/resign-androidtest.sh`), and run it against the installed
+  release app. `connectedDebugAndroidTest` is forbidden because the signature
+  mismatch triggers an uninstall and destroys app data.
+- `TrailUiTest` (Compose UI tests) cannot run against the release target app:
+  `ComposeTestActivity` is debug-only.
+- Release minification stays off: a minified build cannot be verified on the
+  device without replacing the installed app.
+
+## Phase A - step event serialization
+
+**Finding.** `StepTrackingService.onStepReading` launched one coroutine per
+sensor event. Concurrent events each read the same stored sensor state, so
+deltas were computed from a stale baseline: steps could be counted twice, lost,
+or the stored counter could move backwards and make the next event count a
+duplicated range.
+
+**Fix.** A single-consumer pipeline: the sensor callback only enqueues readings
+(`Channel.trySend`), and one consumer coroutine applies them in FIFO order.
+
+**Verification.** `StepEventProcessorTest` (ordering, no duplicated deltas,
+never concurrent store access, counter reset rebase, failure isolation) plus
+`:app:testDebugUnitTest` and `:app:assembleDebug`.
+
+## Phase B - backup and restore safety
+
+**Finding.** `android:allowBackup="true"` with no extraction rules restores the
+device-bound `sensor_state` row (raw step counter baseline) and
+`tracking_session` onto another device. The restored counter is not comparable
+with the new device's counter, which fabricates a large step delta or a false
+counter reset, and a restored active session can mark unobserved days as
+interrupted.
+
+**Fix.** Device-bound state is fingerprinted with the device identity; foreign
+baselines are discarded instead of being counted, and interruption
+reconciliation is skipped for foreign sessions. Explicit backup rules document
+what is backed up.
+
+**Verification.** JVM tests for the fingerprint comparison and the
+restore decision; schema/migration checks.
+
+## Phase C - lifecycle and permissions
+
+**Finding.** `StepTrackingService.onCreate` calls `startForeground`
+unconditionally. On Android 14+ a health foreground service without
+`ACTIVITY_RECOGNITION` throws `SecurityException` while starting the service,
+which can crash the app.
+
+**Fix.** Permission pre-check plus guarded foreground promotion, so the service
+degrades gracefully instead of crashing.
+
+**Verification.** JVM tests for the promotion decision; device smoke test that
+the service still starts and tracks with the permission granted.
+
+## Phase D - data consistency
+
+**Finding.** `SettingsStore.settings` catches read failures and emits
+`emptyPreferences()`. A transient DataStore read error silently resets the
+goal, schedule, and setup-complete flag, sending the user back to the setup
+screen and discarding their configuration.
+
+**Fix.** Keep the last known good settings and only fall back to defaults when
+nothing was ever read successfully.
+
+**Verification.** JVM test for the read-failure path.
+
+## Phase E - accessibility and UX
+
+**Finding.** Audit findings: muted and warning colors fail WCAG AA on the app
+background, `TrailPill` touch targets are 40dp, icon buttons and state
+indicators lack content descriptions, no reduced-motion handling for the
+opening animation, and notification permission denial has no recovery path.
+
+**Fix.** Contrast, touch targets, semantics, reduced motion, and a recovery
+path for denied notifications.
+
+**Verification.** Screenshot reference regeneration where visuals change, plus
+JVM tests for the derived semantics.
+
+## Phase F - release readiness
+
+**Finding.** No lint policy in the build, no CI workflow, and no documented
+release checklist. Existing lint report: 0 errors, 12 warnings.
+
+**Fix.** Lint policy with warnings treated as errors for new code, CI
+workflow, release checklist.
+
+**Verification.** `./gradlew :app:lintRelease`, full unit test run, release
+assembly.
+
+## Commits
+
+| Commit | Phase | Summary |
+| --- | --- | --- |
+| pending | - | progress log |
+
+## Limitations
+
+- Debug-variant instrumentation on a device is impossible on this machine
+  (no KVM, no system images); tests run against the installed release build.
+- Compose UI tests (`TrailUiTest`) cannot run against the release build.
+- R8/minified release behavior is unverified on the device by design.
