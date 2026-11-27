@@ -1,5 +1,6 @@
 package com.fittrack.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +19,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fittrack.app.domain.DayStatus
@@ -37,13 +41,32 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val rangeFormatter = DateTimeFormatter.ofPattern("d MMMM")
+private val historyDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy")
 
 @Composable
 fun WeekScreen(
     state: FitTrackUiState,
     onSetDayType: (LocalDate, DayType?) -> Unit,
+    onSelectDay: (LocalDate) -> Unit = {},
+    onClearHistoricalDate: () -> Unit = {},
+    onExerciseToggle: (LocalDate, String, Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    var editingDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    val historicalDay = state.historicalDay
+    if (historicalDay != null) {
+        BackHandler(onBack = onClearHistoricalDate)
+        DayDashboard(
+            date = historicalDay.date,
+            day = historicalDay,
+            goal = state.goal ?: 0,
+            modifier = modifier,
+            onBack = onClearHistoricalDate,
+            onExerciseToggle = onExerciseToggle
+        )
+        return
+    }
+
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
     val days = state.week
@@ -69,7 +92,18 @@ fun WeekScreen(
             if (index > 0) {
                 TrailDivider(modifier = Modifier.padding(vertical = 14.dp))
             }
-            WeekDayRow(day = day, onSetDayType = onSetDayType)
+            WeekDayRow(
+                day = day,
+                isEditing = editingDate == day.date.toEpochDay(),
+                onToggleEditing = {
+                    editingDate = if (editingDate == day.date.toEpochDay()) null else day.date.toEpochDay()
+                },
+                onSelectDay = onSelectDay,
+                onSetDayType = { date, dayType ->
+                    onSetDayType(date, dayType)
+                    editingDate = null
+                }
+            )
         }
     }
 }
@@ -77,11 +111,13 @@ fun WeekScreen(
 @Composable
 private fun WeekDayRow(
     day: WeekDayUi,
+    isEditing: Boolean,
+    onToggleEditing: () -> Unit,
+    onSelectDay: (LocalDate) -> Unit,
     onSetDayType: (LocalDate, DayType?) -> Unit
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
-    var editing by remember(day.date) { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -91,8 +127,11 @@ private fun WeekDayRow(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     role = Role.Button,
-                    onClick = { editing = !editing }
-                ),
+                    onClick = { onSelectDay(day.date) }
+                )
+                .semantics {
+                    contentDescription = "Open history for ${day.date.format(historyDateFormatter)}"
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.width(58.dp)) {
@@ -135,10 +174,16 @@ private fun WeekDayRow(
                         color = colors.muted
                     )
                 }
+                TrailPill(
+                    text = if (isEditing) "Done" else "Edit",
+                    selected = isEditing,
+                    onClick = onToggleEditing,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
             }
         }
 
-        if (editing) {
+        if (isEditing) {
             Row(
                 modifier = Modifier.padding(top = 12.dp, start = 58.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -146,18 +191,12 @@ private fun WeekDayRow(
                 TrailPill(
                     text = "Exercise",
                     selected = day.dayType == DayType.EXERCISE,
-                    onClick = {
-                        onSetDayType(day.date, DayType.EXERCISE)
-                        editing = false
-                    }
+                    onClick = { onSetDayType(day.date, DayType.EXERCISE) }
                 )
                 TrailPill(
                     text = "Rest",
                     selected = day.dayType == DayType.REST,
-                    onClick = {
-                        onSetDayType(day.date, DayType.REST)
-                        editing = false
-                    }
+                    onClick = { onSetDayType(day.date, DayType.REST) }
                 )
             }
             if (day.hasOverride) {
@@ -165,10 +204,7 @@ private fun WeekDayRow(
                 TrailPill(
                     text = "Use saved schedule",
                     selected = false,
-                    onClick = {
-                        onSetDayType(day.date, null)
-                        editing = false
-                    },
+                    onClick = { onSetDayType(day.date, null) },
                     modifier = Modifier.padding(start = 58.dp)
                 )
             }

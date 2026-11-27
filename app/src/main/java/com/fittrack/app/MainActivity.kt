@@ -170,6 +170,11 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                 TrailTab.WEEK -> WeekScreen(
                     state = state,
                     onSetDayType = { date, dayType -> viewModel.setDayTypeOverride(date, dayType) },
+                    onSelectDay = viewModel::selectDate,
+                    onClearHistoricalDate = viewModel::clearHistoricalDate,
+                    onExerciseToggle = { date, exerciseId, completed ->
+                        viewModel.setExerciseCompleted(date, exerciseId, completed)
+                    },
                     modifier = screenModifier
                 )
                 TrailTab.SETTINGS -> SettingsScreen(

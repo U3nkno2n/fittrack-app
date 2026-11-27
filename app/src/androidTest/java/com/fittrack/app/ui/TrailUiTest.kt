@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -18,6 +19,7 @@ import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseCompletion
+import com.fittrack.app.domain.FitTrackStateBuilder
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.domain.WorkoutPlanner
@@ -245,6 +247,70 @@ class TrailUiTest {
     }
 
     @Test
+    fun selectingAWeekDayReportsItsExactDate() {
+        val today = LocalDate.of(2026, 11, 25)
+        val selectedDate = LocalDate.of(2026, 11, 24)
+        val week = WeekPlan.build(
+            today = today,
+            goal = 10_000,
+            schedule = WeeklySchedule.EMPTY,
+            historyStart = today.minusDays(7),
+            records = emptyList()
+        )
+        var openedDate: LocalDate? = null
+        composeRule.setContent {
+            TrailTheme {
+                WeekScreen(
+                    state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week),
+                    onSetDayType = { _, _ -> },
+                    onSelectDay = { openedDate = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Open history for 24 November 2026").performClick()
+
+        composeRule.runOnIdle { assertEquals(selectedDate, openedDate) }
+    }
+
+    @Test
+    fun historicalDetailShowsTheSelectedDateAndVisibleBack() {
+        val today = LocalDate.of(2026, 11, 25)
+        val selectedDate = LocalDate.of(2026, 11, 24)
+        val historicalDay = FitTrackStateBuilder.build(
+            records = listOf(DayRecord(selectedDate, 4_321, TrackingStatus.OK)),
+            schedule = WeeklySchedule.EMPTY.withType(selectedDate.dayOfWeek.value, DayType.REST),
+            goal = 10_000,
+            today = today,
+            historyStart = today.minusDays(7),
+            storedLongestStreak = 0,
+            selectedDate = selectedDate,
+            exerciseTrackingStart = today
+        )
+        var cleared = false
+        composeRule.setContent {
+            TrailTheme {
+                WeekScreen(
+                    state = FitTrackUiState(
+                        setupComplete = true,
+                        goal = 10_000,
+                        today = today,
+                        historicalDay = historicalDay
+                    ),
+                    onSetDayType = { _, _ -> },
+                    onClearHistoricalDate = { cleared = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Tuesday, 24 November").assertIsDisplayed()
+        composeRule.onNodeWithText(NumberFormat.getIntegerInstance().format(4_321)).assertIsDisplayed()
+        composeRule.onNodeWithText("Back").assertIsDisplayed().performClick()
+
+        composeRule.runOnIdle { assertEquals(true, cleared) }
+    }
+
+    @Test
     fun theSettingsScreenOffersTheFourGoalChoicesAndPersistsTheSelection() {
         var selectedGoal: Int? = null
         composeRule.setContent {
@@ -288,9 +354,9 @@ class TrailUiTest {
         }
 
         val todayIndex = today.dayOfWeek.value - 1
-        composeRule.onAllNodes(hasClickAction())[todayIndex].performClick()
+        composeRule.onAllNodesWithText("Edit")[todayIndex].performClick()
         composeRule.onAllNodes(hasText("Exercise") and hasClickAction())[0].performClick()
-        composeRule.onAllNodes(hasClickAction())[todayIndex].performClick()
+        composeRule.onAllNodesWithText("Edit")[todayIndex].performClick()
         composeRule.onNodeWithText("Use saved schedule").performClick()
 
         composeRule.runOnIdle {
