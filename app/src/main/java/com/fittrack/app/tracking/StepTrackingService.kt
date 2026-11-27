@@ -31,6 +31,7 @@ class StepTrackingService : Service() {
     private lateinit var settingsStore: SettingsStore
     private lateinit var processor: StepEventProcessor
     private lateinit var deviceId: String
+    private var foregroundReady = false
     private var trackingStarted = false
 
     override fun onCreate() {
@@ -47,8 +48,16 @@ class StepTrackingService : Service() {
             onError = { error -> Log.e(TAG, "Failed to persist tracking state during step event", error) }
         )
         Notifications.createChannel(this)
-        startForeground(Notifications.NOTIFICATION_ID, Notifications.build(this))
-        Log.i(TAG, "Service created, foreground notification posted")
+        foregroundReady = ForegroundPromotion(
+            permissionGranted = { hasActivityPermission() },
+            promote = { startForeground(Notifications.NOTIFICATION_ID, Notifications.build(this)) },
+            onFailure = { error -> Log.e(TAG, "Foreground promotion rejected by the platform", error) }
+        ).promoteIfAllowed()
+        if (foregroundReady) {
+            Log.i(TAG, "Service created, foreground notification posted")
+        } else {
+            Log.w(TAG, "Service created without a foreground notification, tracking cannot start")
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -56,7 +65,7 @@ class StepTrackingService : Service() {
             Log.i(TAG, "Tracking already running, start request ignored")
             return START_STICKY
         }
-        if (!hasActivityPermission()) {
+        if (!foregroundReady || !hasActivityPermission()) {
             Log.w(TAG, "ACTIVITY_RECOGNITION not granted, tracking unavailable")
             serviceScope.launch {
                 persistSafely("permission loss") {

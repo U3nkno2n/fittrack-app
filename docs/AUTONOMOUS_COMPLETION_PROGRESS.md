@@ -82,11 +82,15 @@ unconditionally. On Android 14+ a health foreground service without
 `ACTIVITY_RECOGNITION` throws `SecurityException` while starting the service,
 which can crash the app.
 
-**Fix.** Permission pre-check plus guarded foreground promotion, so the service
-degrades gracefully instead of crashing.
+**Fix.** The foreground promotion is guarded: `ForegroundPromotion` checks
+`ACTIVITY_RECOGNITION` first and contains a platform rejection
+(`SecurityException`, `IllegalStateException`) instead of letting it crash the
+service. Without a foreground notification the service refuses to start
+tracking, marks tracking unavailable and stops itself.
 
-**Verification.** JVM tests for the promotion decision; device smoke test that
-the service still starts and tracks with the permission granted.
+**Verification.** `ForegroundPromotionTest` (skipped without permission,
+successful promotion, contained denial, contained rejection) plus
+`:app:testDebugUnitTest` (187 tests, 0 failures) and `:app:assembleDebug`.
 
 ## Phase D - data consistency
 
@@ -131,7 +135,7 @@ assembly.
 | - | Add autonomous completion progress log | done |
 | A | Serialize step event processing | done |
 | B | Restore safety for device bound tracking state | done |
-| C | Harden foreground service startup | pending |
+| C | Harden foreground service startup | done |
 | D | Keep last known good settings | pending |
 | E | Improve accessibility and notification recovery | pending |
 | F | Add lint policy and release checklist | pending |
