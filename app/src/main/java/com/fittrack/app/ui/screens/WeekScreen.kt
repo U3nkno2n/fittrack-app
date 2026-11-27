@@ -154,7 +154,7 @@ private fun WeekDayRow(
                     color = colors.ink
                 )
                 Text(
-                    text = statusLabel(day.status),
+                    text = weekStatusLabel(day),
                     style = typography.caption,
                     color = if (day.status == DayStatus.TRACKING_GAP) colors.warning else colors.muted
                 )
@@ -219,6 +219,11 @@ internal fun statusLabel(status: DayStatus): String = when (status) {
     DayStatus.TRACKING_GAP -> "Tracking gap"
     DayStatus.FUTURE -> "Upcoming"
     DayStatus.OUTSIDE_HISTORY -> "No history"
+}
+
+internal fun weekStatusLabel(day: WeekDayUi): String = when {
+    day.status == DayStatus.MISSED && !day.hasActivityRecord -> "No record"
+    else -> statusLabel(day.status)
 }
 
 private fun weekRangeLabel(days: List<WeekDayUi>): String {

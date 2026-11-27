@@ -33,6 +33,7 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -344,11 +345,13 @@ class TrailUiTest {
             records = listOf(DayRecord(today, 100, TrackingStatus.OK, DayType.REST))
         )
         val selections = mutableListOf<DayType?>()
+        var openedDate: LocalDate? = null
         composeRule.setContent {
             TrailTheme {
                 WeekScreen(
                     state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week),
-                    onSetDayType = { _, dayType -> selections += dayType }
+                    onSetDayType = { _, dayType -> selections += dayType },
+                    onSelectDay = { openedDate = it }
                 )
             }
         }
@@ -361,6 +364,7 @@ class TrailUiTest {
 
         composeRule.runOnIdle {
             assertEquals(listOf(DayType.EXERCISE, null), selections)
+            assertNull(openedDate)
         }
     }
 

@@ -1,9 +1,17 @@
 package com.fittrack.app.ui.screens
 
+import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.ExercisePrescription
+import com.fittrack.app.domain.FitTrackDayState
+import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WorkoutDuration
+import com.fittrack.app.domain.WorkoutPlanner
 import com.fittrack.app.domain.WorkoutTimeUnit
+import com.fittrack.app.ui.WeekDayUi
+import java.time.DayOfWeek
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,4 +64,80 @@ class TodayScreenTest {
         assertFalse(isRecoveryDay(DayType.EXERCISE))
         assertTrue(isRecoveryDay(DayType.REST))
     }
+
+    @Test
+    fun dashboardLabelsDistinguishRecordAvailabilityAndTrackingQuality() {
+        val date = LocalDate.of(2026, 11, 24)
+
+        assertEquals("No activity record", dashboardTrackingLabel(dayState(date, hasRecord = false)))
+        assertEquals("Tracking", dashboardTrackingLabel(dayState(date, hasRecord = true)))
+        assertEquals(
+            "Partial tracking",
+            dashboardTrackingLabel(
+                dayState(
+                    date = date,
+                    hasRecord = true,
+                    trackingStatus = TrackingStatus.PARTIAL
+                )
+            )
+        )
+        assertEquals(
+            "No data",
+            dashboardTrackingLabel(
+                dayState(
+                    date = date,
+                    hasRecord = true,
+                    trackingStatus = TrackingStatus.NO_DATA
+                )
+            )
+        )
+        assertEquals(
+            "Outside history",
+            dashboardTrackingLabel(dayState(date, hasRecord = false, status = DayStatus.OUTSIDE_HISTORY))
+        )
+        assertEquals(
+            "Upcoming",
+            dashboardTrackingLabel(dayState(date, hasRecord = false, status = DayStatus.FUTURE))
+        )
+    }
+
+    @Test
+    fun weekLabelsDistinguishMissingRowsFromRecordedZeroStepDays() {
+        val date = LocalDate.of(2026, 11, 24)
+        val missing = WeekDayUi(
+            date = date,
+            dayOfWeek = DayOfWeek.TUESDAY,
+            steps = 0,
+            status = DayStatus.MISSED,
+            dayType = DayType.EXERCISE,
+            trackingStatus = null,
+            hasOverride = false,
+            isToday = false,
+            hasActivityRecord = false
+        )
+        val recorded = missing.copy(trackingStatus = TrackingStatus.OK, hasActivityRecord = true)
+
+        assertEquals("No record", weekStatusLabel(missing))
+        assertEquals("Missed", weekStatusLabel(recorded))
+    }
+
+    private fun dayState(
+        date: LocalDate,
+        hasRecord: Boolean,
+        trackingStatus: TrackingStatus = TrackingStatus.OK,
+        status: DayStatus = DayStatus.MISSED
+    ): FitTrackDayState = FitTrackDayState(
+        date = date,
+        steps = 0,
+        status = status,
+        dayType = DayType.REST,
+        estimatedKcal = 0.0,
+        currentStreak = 0,
+        longestStreak = 0,
+        trackingStatus = trackingStatus,
+        workoutPlan = WorkoutPlanner.forDate(date, DayType.REST),
+        exerciseCompletion = ExerciseCompletion.EMPTY,
+        hasActivityRecord = hasRecord,
+        canEditWorkout = false
+    )
 }
