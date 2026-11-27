@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -34,11 +35,13 @@ fun OpeningAnimation(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
+    val animationsEnabled = remember { MotionPreference.animationsEnabled(context) }
     var elapsedMs by remember { mutableLongStateOf(0L) }
-    var finished by remember { mutableStateOf(!play) }
+    var finished by remember { mutableStateOf(!play || !animationsEnabled) }
 
-    LaunchedEffect(play) {
-        if (!play) return@LaunchedEffect
+    LaunchedEffect(play, animationsEnabled) {
+        if (!play || !animationsEnabled) return@LaunchedEffect
         val startNanos = withFrameNanos { it }
         while (true) {
             val nowNanos = withFrameNanos { it }
