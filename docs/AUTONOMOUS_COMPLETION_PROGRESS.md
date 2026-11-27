@@ -56,13 +56,24 @@ with the new device's counter, which fabricates a large step delta or a false
 counter reset, and a restored active session can mark unobserved days as
 interrupted.
 
-**Fix.** Device-bound state is fingerprinted with the device identity; foreign
-baselines are discarded instead of being counted, and interruption
-reconciliation is skipped for foreign sessions. Explicit backup rules document
-what is backed up.
+**Fix.** The sensor baseline is fingerprinted with the device identity
+(`Settings.Secure.ANDROID_ID`, stored in the settings store). A baseline from
+another device, or from a previous boot of the same device (its monotonic
+timestamp is ahead of the current uptime), is discarded instead of being
+counted, so a restored install cannot fabricate steps. Interruption
+reconciliation is skipped for such a baseline, so a restored session cannot
+fabricate incomplete days. The fingerprint is written after a new baseline is
+stored, so a crash between the two writes can only lose a baseline, never
+count foreign steps. Explicit backup rules now list exactly what is backed up:
+the Room database and the settings store.
 
-**Verification.** JVM tests for the fingerprint comparison and the
-restore decision; schema/migration checks.
+**Verification.** `SensorBaselineTest` (same device, foreign device, missing
+fingerprint, previous boot) plus `:app:testDebugUnitTest` (183 tests, 0
+failures) and `:app:assembleDebug`.
+
+**Limitation.** A backup created before this change has no fingerprint; the
+first launch on a new device adopts the new identity and trusts the restored
+baseline. The previous-boot check still catches most of those cases.
 
 ## Phase C - lifecycle and permissions
 
@@ -119,7 +130,7 @@ assembly.
 | --- | --- | --- |
 | - | Add autonomous completion progress log | done |
 | A | Serialize step event processing | done |
-| B | Restore safety for device bound tracking state | pending |
+| B | Restore safety for device bound tracking state | done |
 | C | Harden foreground service startup | pending |
 | D | Keep last known good settings | pending |
 | E | Improve accessibility and notification recovery | pending |

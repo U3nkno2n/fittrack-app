@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -22,7 +23,8 @@ data class AppSettings(
     val setupComplete: Boolean = false,
     val historyStartEpochDay: Long? = null,
     val trackingStartedAt: Long? = null,
-    val exerciseTrackingStartEpochDay: Long? = null
+    val exerciseTrackingStartEpochDay: Long? = null,
+    val sensorDeviceId: String? = null
 )
 
 class SettingsStore(private val dataStore: DataStore<Preferences>) {
@@ -35,6 +37,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val HISTORY_START = longPreferencesKey("history_start_epoch_day")
         val TRACKING_STARTED_AT = longPreferencesKey("tracking_started_at")
         val EXERCISE_TRACKING_START = longPreferencesKey("exercise_tracking_start_epoch_day")
+        val SENSOR_DEVICE_ID = stringPreferencesKey("sensor_device_id")
     }
 
     val settings: Flow<AppSettings> = dataStore.data
@@ -46,7 +49,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
                 setupComplete = preferences[Keys.SETUP_COMPLETE] ?: false,
                 historyStartEpochDay = preferences[Keys.HISTORY_START],
                 trackingStartedAt = preferences[Keys.TRACKING_STARTED_AT],
-                exerciseTrackingStartEpochDay = preferences[Keys.EXERCISE_TRACKING_START]
+                exerciseTrackingStartEpochDay = preferences[Keys.EXERCISE_TRACKING_START],
+                sensorDeviceId = preferences[Keys.SENSOR_DEVICE_ID]
             )
         }
 
@@ -83,6 +87,10 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
                 preferences[Keys.TRACKING_STARTED_AT] = wallMs
             }
         }
+    }
+
+    suspend fun setSensorDeviceId(deviceId: String) {
+        dataStore.edit { it[Keys.SENSOR_DEVICE_ID] = deviceId }
     }
 
     suspend fun setExerciseTrackingStartEpochDayIfAbsent(epochDay: Long): Long {

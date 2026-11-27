@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.fittrack.app.data.AppDatabase
+import com.fittrack.app.data.SensorStateEntity
 import com.fittrack.app.data.SettingsStore
 import com.fittrack.app.data.StepRepository
 import com.fittrack.app.data.toEntity
@@ -27,13 +28,17 @@ class StepTrackingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var sensorSource: StepSensorSource
     private lateinit var repository: StepRepository
+    private lateinit var settingsStore: SettingsStore
     private lateinit var processor: StepEventProcessor
+    private lateinit var deviceId: String
     private var trackingStarted = false
 
     override fun onCreate() {
         super.onCreate()
-        repository = StepRepository(AppDatabase.get(this), SettingsStore(applicationContext))
+        settingsStore = SettingsStore(applicationContext)
+        repository = StepRepository(AppDatabase.get(this), settingsStore)
         sensorSource = AndroidStepSensorSource(this)
+        deviceId = DeviceIdentity.currentId(applicationContext)
         processor = StepEventProcessor(
             scope = serviceScope,
             store = RepositoryStepStore(repository),
@@ -83,6 +88,9 @@ class StepTrackingService : Service() {
             persistSafely("session restore") {
                 val now = System.currentTimeMillis()
                 reconcileTrackingSession(now)
+                if (settingsStore.current().sensorDeviceId == null) {
+                    settingsStore.setSensorDeviceId(deviceId)
+                }
                 repository.beginTrackingSession(now)
                 repository.backfillTrackingStartedAt()
                 repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.OK)
@@ -135,7 +143,26 @@ class StepTrackingService : Service() {
         super.onDestroy()
     }
 
+    private suspend fun baselineDecision(state: SensorStateEntity?): BaselineDecision {
+        if (state == null) return BaselineDecision.TRUST
+        return SensorBaseline.decide(
+            storedDeviceId = settingsStore.current().sensorDeviceId,
+            currentDeviceId = deviceId,
+            lastEventMonoNs = state.lastEventMonoNs,
+            currentElapsedRealtimeNs = SystemClock.elapsedRealtimeNanos()
+        )
+    }
+
+    private suspend fun trustedSensorState(): SensorStateEntity? {
+        val state = repository.loadSensorState() ?: return null
+        return if (baselineDecision(state) == BaselineDecision.DISCARD) null else state
+    }
+
     private suspend fun reconcileTrackingSession(nowMs: Long) {
+        if (trustedSensorState() == null) {
+            Log.w(TAG, "Skipping interruption reconciliation for a foreign tracking baseline")
+            return
+        }
         val days = repository.reconcileTrackingSession(nowMs)
         if (days.isNotEmpty()) {
             Log.w(TAG, "Tracking interruption detected, marking ${days.size} unobserved day(s) incomplete")
@@ -156,8 +183,9 @@ class StepTrackingService : Service() {
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
             PackageManager.PERMISSION_GRANTED
 
-    private class RepositoryStepStore(private val repository: StepRepository) : StepStore {
-        override suspend fun loadSnapshot(): SensorSnapshot? = repository.loadSensorState()?.toSnapshot()
+    private inner class RepositoryStepStore(private val repository: StepRepository) : StepStore {
+        override suspend fun loadSnapshot(): SensorSnapshot? =
+            trustedSensorState()?.toSnapshot()
 
         override suspend fun applyDecision(decision: StepDecision, snapshot: SensorSnapshot) {
             when (decision) {
@@ -167,6 +195,7 @@ class StepTrackingService : Service() {
                     repository.setHistoryStartEpochDayIfAbsent(Attribution.todayEpochDay())
                     repository.markUntrackedHistoryGap(Attribution.todayEpochDay())
                     repository.saveSensorState(snapshot.toEntity())
+                    settingsStore.setSensorDeviceId(deviceId)
                 }
                 is StepDecision.Rebase -> {
                     Log.w(TAG, "Counter reset detected, new epoch baseline at counter=${snapshot.lastRawCounter}")
