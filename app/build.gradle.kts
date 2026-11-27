@@ -93,6 +93,14 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        disable += "GradleDependency"
+        disable += "AndroidGradlePluginVersion"
+        disable += "NewerVersionAvailable"
+    }
+
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
 }
 

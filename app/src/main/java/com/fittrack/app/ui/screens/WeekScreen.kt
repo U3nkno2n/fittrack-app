@@ -47,11 +47,11 @@ private val historyDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy")
 @Composable
 fun WeekScreen(
     state: FitTrackUiState,
+    modifier: Modifier = Modifier,
     onSetDayType: (LocalDate, DayType?) -> Unit,
     onSelectDay: (LocalDate) -> Unit = {},
     onClearHistoricalDate: () -> Unit = {},
-    onExerciseToggle: (LocalDate, String, Boolean) -> Unit = { _, _, _ -> },
-    modifier: Modifier = Modifier
+    onExerciseToggle: (LocalDate, String, Boolean) -> Unit = { _, _, _ -> }
 ) {
     var editingDate by rememberSaveable { mutableStateOf<Long?>(null) }
     val historicalDay = state.historicalDay

@@ -146,11 +146,28 @@ regenerating the reference images.
 **Finding.** No lint policy in the build, no CI workflow, and no documented
 release checklist. Existing lint report: 0 errors, 12 warnings.
 
-**Fix.** Lint policy with warnings treated as errors for new code, CI
-workflow, release checklist.
+**Fix.** Lint policy with warnings treated as errors, CI workflow, release
+checklist.
 
-**Verification.** `./gradlew :app:lintRelease`, full unit test run, release
-assembly.
+- `lint { abortOnError = true; warningsAsErrors = true }`. The three
+  dependency version checks stay disabled because they report available
+  upgrades rather than code quality; upgrades are reviewed manually.
+- The remaining warnings are fixed instead of suppressed: the `modifier`
+  parameter of `WeekScreen` moved to the first optional position, and the
+  launcher icons moved out of the obsolete `mipmap-anydpi-v26` folder. Only the
+  device identifier lookup carries an explicit suppression, because the
+  fingerprint is the point of that code.
+- `.github/workflows/ci.yml` runs the unit tests, lint and the debug build on
+  every push and pull request.
+- `docs/RELEASE_CHECKLIST.md` lists the verification commands, the device
+  smoke test and the data safety rules.
+
+**Verification.** `:app:testDebugUnitTest` (195 tests, 0 failures),
+`:app:lintDebug` (0 issues), `:app:assembleDebug`,
+`:app:validateDebugScreenshotTest` and `:app:assembleRelease`. The release
+APK is signed with the existing release certificate
+(`979fe9795e0a0674df63837c18b98b5537482c597f017d708819a65e3d61a9d3`), so an
+in-place update keeps the Room database and the settings store.
 
 ## Commits
 
@@ -162,7 +179,7 @@ assembly.
 | C | Harden foreground service startup | done |
 | D | Keep last known good settings | done |
 | E | Improve accessibility and notification recovery | done |
-| F | Add lint policy and release checklist | pending |
+| F | Add lint policy and release checklist | done |
 
 `git log --oneline` is the source of truth for commit hashes.
 
