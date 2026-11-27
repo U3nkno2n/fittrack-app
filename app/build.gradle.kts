@@ -89,6 +89,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
 }
 

@@ -99,10 +99,16 @@ successful promotion, contained denial, contained rejection) plus
 goal, schedule, and setup-complete flag, sending the user back to the setup
 screen and discarding their configuration.
 
-**Fix.** Keep the last known good settings and only fall back to defaults when
+**Fix.** The settings flow keeps the last successfully read preferences and
+replays them when a read fails, so a transient DataStore error can no longer
+reset the goal, schedule, setup flag or streak. Defaults are used only when
 nothing was ever read successfully.
 
-**Verification.** JVM test for the read-failure path.
+**Verification.** `SettingsStoreFallbackTest` (read failure keeps the last
+known values, read failure without a known value falls back to defaults) plus
+`:app:testDebugUnitTest` (189 tests, 0 failures) and `:app:assembleDebug`.
+Unit tests now run with `unitTests.isReturnDefaultValues = true` so Android
+logging calls do not fail the JVM test run.
 
 ## Phase E - accessibility and UX
 
@@ -136,7 +142,7 @@ assembly.
 | A | Serialize step event processing | done |
 | B | Restore safety for device bound tracking state | done |
 | C | Harden foreground service startup | done |
-| D | Keep last known good settings | pending |
+| D | Keep last known good settings | done |
 | E | Improve accessibility and notification recovery | pending |
 | F | Add lint policy and release checklist | pending |
 

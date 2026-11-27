@@ -1,6 +1,7 @@
 package com.fittrack.app.data
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 private val Context.fitTrackSettingsStore by preferencesDataStore(name = "fittrack_settings")
 
@@ -40,8 +42,15 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val SENSOR_DEVICE_ID = stringPreferencesKey("sensor_device_id")
     }
 
+    @Volatile
+    private var lastGoodPreferences: Preferences? = null
+
     val settings: Flow<AppSettings> = dataStore.data
-        .catch { emit(emptyPreferences()) }
+        .onEach { preferences -> lastGoodPreferences = preferences }
+        .catch { error ->
+            Log.e(TAG, "Failed to read settings, keeping the last known values", error)
+            emit(lastGoodPreferences ?: emptyPreferences())
+        }
         .map { preferences ->
             AppSettings(
                 goalSteps = preferences[Keys.GOAL_STEPS],
@@ -100,5 +109,9 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             }
         }
         return checkNotNull(preferences[Keys.EXERCISE_TRACKING_START])
+    }
+
+    companion object {
+        private const val TAG = "FitTrack"
     }
 }
