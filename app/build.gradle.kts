@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.compose.screenshot)
 }
 
 val releaseSigningFile = rootProject.file("keystore.properties")
@@ -87,6 +88,8 @@ android {
         compose = true
         buildConfig = true
     }
+
+    experimentalProperties["android.experimental.enableScreenshotTest"] = true
 }
 
 kotlin {
@@ -127,6 +130,8 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    screenshotTestImplementation(libs.androidx.compose.ui.tooling.preview)
+    screenshotTestImplementation(libs.compose.screenshot.api)
 }
 
 val validateReleaseSigning by tasks.registering {
