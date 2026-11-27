@@ -162,9 +162,8 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
             when (tab) {
                 TrailTab.TODAY -> TodayScreen(
                     state = state,
-                    onSelectDate = viewModel::selectDate,
-                    onExerciseToggle = { exerciseId, completed ->
-                        viewModel.setExerciseCompleted(state.selectedDate, exerciseId, completed)
+                    onExerciseToggle = { date, exerciseId, completed ->
+                        viewModel.setExerciseCompleted(date, exerciseId, completed)
                     },
                     modifier = screenModifier
                 )

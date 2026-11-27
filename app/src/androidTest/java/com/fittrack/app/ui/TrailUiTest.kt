@@ -92,7 +92,7 @@ class TrailUiTest {
                         exerciseCompletion = completion,
                         canEditWorkout = true
                     ),
-                    onExerciseToggle = { exerciseId, completed ->
+                    onExerciseToggle = { date, exerciseId, completed ->
                         completion = ExerciseCompletion(completion.states + (exerciseId to completed))
                     }
                 )
@@ -130,10 +130,9 @@ class TrailUiTest {
     }
 
     @Test
-    fun changingTheDateReportsTheSelectedCalendarDate() {
+    fun todayScreenHasNoHistoricalDateSelector() {
         val monday = LocalDate.of(2026, 11, 23)
         val tuesday = monday.plusDays(1)
-        var selectedDate by mutableStateOf(monday)
         val week = listOf(
             WeekDayUi(
                 date = monday,
@@ -163,16 +162,14 @@ class TrailUiTest {
                         setupComplete = true,
                         goal = 10_000,
                         today = monday,
-                        selectedDate = selectedDate,
                         week = week
-                    ),
-                    onSelectDate = { selectedDate = it }
+                    )
                 )
             }
         }
 
-        composeRule.onNodeWithText("TU").performClick()
-        composeRule.runOnIdle { assertEquals(tuesday, selectedDate) }
+        composeRule.onNodeWithText("TU").assertDoesNotExist()
+        composeRule.onNodeWithText("WE").assertDoesNotExist()
     }
 
     @Test
