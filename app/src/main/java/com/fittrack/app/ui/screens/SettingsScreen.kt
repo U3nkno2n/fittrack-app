@@ -43,7 +43,9 @@ fun SettingsScreen(
     onRequestPermission: () -> Unit,
     onGoalChange: (Int) -> Unit,
     onScheduleChange: (WeeklySchedule) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    notificationsBlocked: Boolean = false,
+    onOpenNotificationSettings: () -> Unit = {}
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
@@ -162,6 +164,21 @@ fun SettingsScreen(
             TrailPrimaryButton(
                 text = "Allow activity permission",
                 onClick = onRequestPermission,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (notificationsBlocked) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Notifications are blocked. Step tracking keeps running, but the tracking notification stays hidden.",
+                style = typography.body,
+                color = colors.warning
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            TrailPrimaryButton(
+                text = "Open notification settings",
+                onClick = onOpenNotificationSettings,
                 modifier = Modifier.fillMaxWidth()
             )
         }

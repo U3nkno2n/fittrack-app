@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -84,11 +85,14 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var permissionGranted by remember { mutableStateOf(context.hasActivityPermission()) }
+    var notificationGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var tab by rememberSaveable { mutableStateOf(TrailTab.TODAY) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        notificationGranted = granted
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -123,6 +127,7 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                         viewModel.onTrackingUnavailable()
                     }
                 }
+                notificationGranted = context.hasNotificationPermission()
                 delay(PERMISSION_POLL_INTERVAL_MS)
             }
         }
@@ -180,7 +185,9 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                 TrailTab.SETTINGS -> SettingsScreen(
                     state = state,
                     permissionGranted = permissionGranted,
+                    notificationsBlocked = !notificationGranted,
                     onRequestPermission = { permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
+                    onOpenNotificationSettings = { context.openNotificationSettings() },
                     onGoalChange = { goal -> viewModel.updateGoal(goal) },
                     onScheduleChange = { schedule -> viewModel.updateSchedule(schedule) },
                     modifier = screenModifier
@@ -200,6 +207,17 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
 internal fun Context.hasActivityPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
         PackageManager.PERMISSION_GRANTED
+
+internal fun Context.hasNotificationPermission(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
+
+internal fun Context.openNotificationSettings() {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+    runCatching { startActivity(intent) }
+}
 
 internal fun Context.startStepTracking() {
     ContextCompat.startForegroundService(this, Intent(this, StepTrackingService::class.java))

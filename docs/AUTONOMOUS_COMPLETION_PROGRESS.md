@@ -127,11 +127,19 @@ path for denied notifications.
 - Screen and section titles are exposed as headings, the step count is
   announced as "6543 steps" instead of "6,543", and the setup screen announces
   the selected schedule days through a polite live region.
+- The opening animation is skipped when the system animation scale is zero
+  (`MotionPreference`), and the setup screen applies the status and navigation
+  bar insets so its content is not drawn under the system bars.
+- A denied notification permission now has a recovery path: the settings
+  screen explains that tracking keeps running and links to the app notification
+  settings.
 
 **Verification.** `TrailColorsContrastTest` computes the WCAG contrast ratio of
 every text colour against the background and the surface and fails below 4.5:1,
-plus `:app:testDebugUnitTest` (193 tests, 0 failures) and
-`validateDebugScreenshotTest` after regenerating the reference images.
+`MotionPreferenceTest` covers the reduced motion decision, plus
+`:app:testDebugUnitTest` (195 tests, 0 failures), `:app:assembleDebug`,
+`:app:lintDebug` (0 errors) and `validateDebugScreenshotTest` after
+regenerating the reference images.
 
 ## Phase F - release readiness
 
@@ -153,7 +161,7 @@ assembly.
 | B | Restore safety for device bound tracking state | done |
 | C | Harden foreground service startup | done |
 | D | Keep last known good settings | done |
-| E | Improve accessibility and notification recovery | pending |
+| E | Improve accessibility and notification recovery | done |
 | F | Add lint policy and release checklist | pending |
 
 `git log --oneline` is the source of truth for commit hashes.
