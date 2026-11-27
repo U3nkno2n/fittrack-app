@@ -37,10 +37,15 @@ duplicated range.
 
 **Fix.** A single-consumer pipeline: the sensor callback only enqueues readings
 (`Channel.trySend`), and one consumer coroutine applies them in FIFO order.
+`StepEventProcessor` owns the read-decide-write cycle, so no two readings can
+share a baseline. The service keeps the persistence rules in
+`RepositoryStepStore`; the processor only decides and orders.
 
 **Verification.** `StepEventProcessorTest` (ordering, no duplicated deltas,
 never concurrent store access, counter reset rebase, failure isolation) plus
-`:app:testDebugUnitTest` and `:app:assembleDebug`.
+`:app:testDebugUnitTest` (178 tests, 0 failures) and `:app:assembleDebug`.
+Red-green check: making the processor dispatch each reading in its own
+coroutine fails 5 of the 6 new tests.
 
 ## Phase B - backup and restore safety
 
@@ -110,9 +115,17 @@ assembly.
 
 ## Commits
 
-| Commit | Phase | Summary |
+| Phase | Commit message | Status |
 | --- | --- | --- |
-| pending | - | progress log |
+| - | Add autonomous completion progress log | done |
+| A | Serialize step event processing | done |
+| B | Restore safety for device bound tracking state | pending |
+| C | Harden foreground service startup | pending |
+| D | Keep last known good settings | pending |
+| E | Improve accessibility and notification recovery | pending |
+| F | Add lint policy and release checklist | pending |
+
+`git log --oneline` is the source of truth for commit hashes.
 
 ## Limitations
 

@@ -27,13 +27,20 @@ class StepTrackingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var sensorSource: StepSensorSource
     private lateinit var repository: StepRepository
-    private var timeBase = TimeBase(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis())
+    private lateinit var processor: StepEventProcessor
     private var trackingStarted = false
 
     override fun onCreate() {
         super.onCreate()
         repository = StepRepository(AppDatabase.get(this), SettingsStore(applicationContext))
         sensorSource = AndroidStepSensorSource(this)
+        processor = StepEventProcessor(
+            scope = serviceScope,
+            store = RepositoryStepStore(repository),
+            wallClock = System::currentTimeMillis,
+            monoClock = SystemClock::elapsedRealtimeNanos,
+            onError = { error -> Log.e(TAG, "Failed to persist tracking state during step event", error) }
+        )
         Notifications.createChannel(this)
         startForeground(Notifications.NOTIFICATION_ID, Notifications.build(this))
         Log.i(TAG, "Service created, foreground notification posted")
@@ -57,7 +64,7 @@ class StepTrackingService : Service() {
             }
             return START_STICKY
         }
-        val registered = sensorSource.start { counter, eventTimeNs -> onStepReading(counter, eventTimeNs) }
+        val registered = sensorSource.start { counter, eventTimeNs -> processor.submit(counter, eventTimeNs) }
         if (!registered) {
             Log.w(TAG, "Step counter sensor unavailable or registration failed")
             serviceScope.launch {
@@ -122,56 +129,10 @@ class StepTrackingService : Service() {
 
     override fun onDestroy() {
         sensorSource.stop()
+        processor.close()
         serviceScope.cancel()
         Log.i(TAG, "Service destroyed")
         super.onDestroy()
-    }
-
-    private fun onStepReading(counter: Float, eventTimeNs: Long) {
-        serviceScope.launch {
-            persistSafely("step event") {
-                val previous = repository.loadSensorState()?.toSnapshot()
-                val wallMs = timeBase.wallMsOf(eventTimeNs)
-                val decision = StepAccumulator.decide(previous, counter, eventTimeNs, wallMs)
-                val snapshot = SensorSnapshot(
-                    epochId = when {
-                        previous == null -> System.currentTimeMillis()
-                        decision is StepDecision.Rebase -> System.currentTimeMillis()
-                        else -> previous.epochId
-                    },
-                    lastRawCounter = counter,
-                    lastEventMonoNs = eventTimeNs,
-                    lastEventWallMs = wallMs,
-                    anchorMonoNs = timeBase.anchorMonoNs,
-                    anchorWallMs = timeBase.anchorWallMs,
-                    zoneId = Attribution.currentZoneId(),
-                    lastSyncAt = System.currentTimeMillis()
-                )
-                when (decision) {
-                    StepDecision.EstablishBaseline -> {
-                        Log.i(TAG, "Baseline established at counter=$counter")
-                        repository.setTrackingStartedAtIfAbsent(System.currentTimeMillis())
-                        repository.setHistoryStartEpochDayIfAbsent(Attribution.todayEpochDay())
-                        repository.markUntrackedHistoryGap(Attribution.todayEpochDay())
-                        repository.saveSensorState(snapshot.toEntity())
-                    }
-                    is StepDecision.Rebase -> {
-                        Log.w(TAG, "Counter reset detected, new epoch baseline at counter=$counter")
-                        decision.affectedDay?.let { day ->
-                            repository.setTrackingStatus(day, TrackingStatus.PARTIAL)
-                        }
-                        repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.PARTIAL)
-                        repository.saveSensorState(snapshot.toEntity())
-                    }
-                    is StepDecision.Count -> {
-                        repository.recordSteps(decision.day, decision.delta, snapshot.toEntity())
-                        Log.i(TAG, "Recorded +${decision.delta} steps for epochDay=${decision.day}, counter=$counter")
-                    }
-                    StepDecision.Ignore -> return@persistSafely
-                }
-                timeBase = TimeBase(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis())
-            }
-        }
     }
 
     private suspend fun reconcileTrackingSession(nowMs: Long) {
@@ -194,6 +155,35 @@ class StepTrackingService : Service() {
     private fun hasActivityPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
             PackageManager.PERMISSION_GRANTED
+
+    private class RepositoryStepStore(private val repository: StepRepository) : StepStore {
+        override suspend fun loadSnapshot(): SensorSnapshot? = repository.loadSensorState()?.toSnapshot()
+
+        override suspend fun applyDecision(decision: StepDecision, snapshot: SensorSnapshot) {
+            when (decision) {
+                StepDecision.EstablishBaseline -> {
+                    Log.i(TAG, "Baseline established at counter=${snapshot.lastRawCounter}")
+                    repository.setTrackingStartedAtIfAbsent(System.currentTimeMillis())
+                    repository.setHistoryStartEpochDayIfAbsent(Attribution.todayEpochDay())
+                    repository.markUntrackedHistoryGap(Attribution.todayEpochDay())
+                    repository.saveSensorState(snapshot.toEntity())
+                }
+                is StepDecision.Rebase -> {
+                    Log.w(TAG, "Counter reset detected, new epoch baseline at counter=${snapshot.lastRawCounter}")
+                    decision.affectedDay?.let { day ->
+                        repository.setTrackingStatus(day, TrackingStatus.PARTIAL)
+                    }
+                    repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.PARTIAL)
+                    repository.saveSensorState(snapshot.toEntity())
+                }
+                is StepDecision.Count -> {
+                    repository.recordSteps(decision.day, decision.delta, snapshot.toEntity())
+                    Log.i(TAG, "Recorded +${decision.delta} steps for epochDay=${decision.day}, counter=${snapshot.lastRawCounter}")
+                }
+                StepDecision.Ignore -> Unit
+            }
+        }
+    }
 
     companion object {
         private const val TAG = "FitTrack"
