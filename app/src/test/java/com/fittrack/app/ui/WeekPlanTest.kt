@@ -31,6 +31,7 @@ class WeekPlanTest {
         val week = WeekPlan.build(wednesday, goal, WeeklySchedule.EMPTY, null, emptyList())
         assertTrue(week.all { it.steps == 0 })
         assertNull(week.first().trackingStatus)
+        assertFalse(week.first().hasActivityRecord)
     }
 
     @Test
@@ -45,6 +46,7 @@ class WeekPlanTest {
         val today = week.first { it.isToday }
         assertEquals(DayStatus.COMPLETED, today.status)
         assertEquals(goal, today.steps)
+        assertTrue(today.hasActivityRecord)
     }
 
     @Test

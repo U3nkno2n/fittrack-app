@@ -2,6 +2,8 @@ package com.fittrack.app.domain
 
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FitTrackStateBuilderTest {
@@ -80,6 +82,71 @@ class FitTrackStateBuilderTest {
         assertEquals(DayStatus.PENDING, state.status)
         assertEquals(DayType.EXERCISE, state.dayType)
         assertEquals(5, state.workoutPlan.exercises.size)
+    }
+
+    @Test
+    fun missingSelectedDateIsNotReportedAsAnActivityRecord() {
+        val state = FitTrackStateBuilder.build(
+            records = emptyList(),
+            schedule = schedule,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 0,
+            selectedDate = today.minusDays(1)
+        )
+
+        assertFalse(state.hasActivityRecord)
+        assertEquals(DayStatus.MISSED, state.status)
+    }
+
+    @Test
+    fun recordedZeroStepDateIsReportedAsAnActivityRecord() {
+        val state = FitTrackStateBuilder.build(
+            records = listOf(DayRecord(today.minusDays(1), 0, TrackingStatus.OK)),
+            schedule = schedule,
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 0,
+            selectedDate = today.minusDays(1)
+        )
+
+        assertTrue(state.hasActivityRecord)
+    }
+
+    @Test
+    fun futureWorkoutIsReadOnly() {
+        val future = today.plusDays(1)
+        val state = FitTrackStateBuilder.build(
+            records = emptyList(),
+            schedule = WeeklySchedule.EMPTY.withType(future.dayOfWeek.value, DayType.EXERCISE),
+            goal = goal,
+            today = today,
+            historyStart = historyStart,
+            storedLongestStreak = 0,
+            selectedDate = future,
+            exerciseTrackingStart = today
+        )
+
+        assertFalse(state.canEditWorkout)
+    }
+
+    @Test
+    fun eligibleLegacyWorkoutRemainsEditable() {
+        val monday = today.minusDays(2)
+        val state = FitTrackStateBuilder.build(
+            records = listOf(DayRecord(monday, 0, TrackingStatus.OK)),
+            schedule = WeeklySchedule.EMPTY.withType(monday.dayOfWeek.value, DayType.EXERCISE),
+            goal = goal,
+            today = today,
+            historyStart = monday,
+            storedLongestStreak = 0,
+            selectedDate = monday,
+            exerciseTrackingStart = today
+        )
+
+        assertTrue(state.canEditWorkout)
     }
 
     @Test

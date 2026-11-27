@@ -7,5 +7,6 @@ data class DayRecord(
     val steps: Int,
     val trackingStatus: TrackingStatus,
     val dayTypeOverride: DayType? = null,
-    val exerciseCompletion: ExerciseCompletion = ExerciseCompletion.EMPTY
+    val exerciseCompletion: ExerciseCompletion = ExerciseCompletion.EMPTY,
+    val hasActivityRecord: Boolean = true
 )

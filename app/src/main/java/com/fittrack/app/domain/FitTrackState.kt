@@ -12,7 +12,9 @@ data class FitTrackDayState(
     val longestStreak: Int,
     val trackingStatus: TrackingStatus,
     val workoutPlan: WorkoutPlan,
-    val exerciseCompletion: ExerciseCompletion
+    val exerciseCompletion: ExerciseCompletion,
+    val hasActivityRecord: Boolean,
+    val canEditWorkout: Boolean
 )
 
 object FitTrackStateBuilder {
@@ -60,6 +62,10 @@ object FitTrackStateBuilder {
             schedule = schedule,
             exerciseTrackingStart = exerciseTrackingStart
         )
+        val canEditWorkout = workoutPlan.requiresExercises &&
+            historyStart != null &&
+            !selectedDate.isBefore(historyStart) &&
+            !selectedDate.isAfter(today)
         return FitTrackDayState(
             date = selectedDate,
             steps = steps,
@@ -70,7 +76,9 @@ object FitTrackStateBuilder {
             longestStreak = StreakCalculator.mergeHighWater(storedLongestStreak, computedLongest),
             trackingStatus = selectedRecord?.trackingStatus ?: TrackingStatus.OK,
             workoutPlan = workoutPlan,
-            exerciseCompletion = selectedRecord?.exerciseCompletion ?: ExerciseCompletion.EMPTY
+            exerciseCompletion = selectedRecord?.exerciseCompletion ?: ExerciseCompletion.EMPTY,
+            hasActivityRecord = selectedRecord?.hasActivityRecord ?: false,
+            canEditWorkout = canEditWorkout
         )
     }
 }

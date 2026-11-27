@@ -15,6 +15,7 @@ import com.fittrack.app.data.toExerciseCompletion
 import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseCompletion
+import com.fittrack.app.domain.FitTrackDayState
 import com.fittrack.app.domain.FitTrackStateBuilder
 import com.fittrack.app.domain.GoalChoices
 import com.fittrack.app.domain.StreakCalculator
@@ -43,7 +44,7 @@ class MainViewModel @JvmOverloads constructor(
     private val clock: Clock = Clock.systemDefaultZone()
 ) : AndroidViewModel(application) {
 
-    private val selectedDate = MutableStateFlow<LocalDate?>(null)
+    private val historicalDate = MutableStateFlow<LocalDate?>(null)
 
     private val exerciseTrackingBoundary = ExerciseTrackingBoundary(
         scope = viewModelScope,
@@ -61,12 +62,14 @@ class MainViewModel @JvmOverloads constructor(
         AppData(settings, schedule, rows, completionRows)
     }
 
-    private val source = combineWithInitializedBoundary(
-        source = combine(appData, selectedDate) { data, requestedDate ->
-            data to requestedDate
-        },
+    private val resolvedData = combineWithInitializedBoundary(
+        source = appData,
         boundary = exerciseTrackingBoundary.values
-    ) { (data, requestedDate), boundary ->
+    ) { data, boundary ->
+        data to boundary
+    }
+
+    private val source = combine(resolvedData, historicalDate) { (data, boundary), requestedDate ->
         Triple(data, requestedDate, boundary)
     }
 
@@ -76,7 +79,7 @@ class MainViewModel @JvmOverloads constructor(
 
     init {
         viewModelScope.launch {
-            source.collect { (data, _, exerciseTrackingStart) ->
+            resolvedData.collect { (data, exerciseTrackingStart) ->
                 val settings = data.settings
                 val goal = settings.goalSteps ?: return@collect
                 val historyStart = settings.historyStartEpochDay?.let { LocalDate.ofEpochDay(it) }
@@ -130,7 +133,11 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun selectDate(date: LocalDate) {
-        selectedDate.value = date
+        historicalDate.value = date
+    }
+
+    fun clearHistoricalDate() {
+        historicalDate.value = null
     }
 
     fun setExerciseCompleted(date: LocalDate, exerciseId: String, completed: Boolean) {
@@ -171,34 +178,42 @@ class MainViewModel @JvmOverloads constructor(
         val settings = data.settings
         val goal = settings.goalSteps ?: 0
         val today = currentDate()
-        val selected = requestedDate ?: today
         val historyStart = settings.historyStartEpochDay?.let { LocalDate.ofEpochDay(it) }
         val records = buildRecords(data.rows, data.completionRows)
-        val state = FitTrackStateBuilder.build(
+        val todayState = buildDayState(
+            data = data,
             records = records,
-            schedule = data.schedule,
-            goal = goal,
+            date = today,
             today = today,
+            goal = goal,
             historyStart = historyStart,
             storedLongestStreak = settings.longestStreak,
-            selectedDate = selected,
             exerciseTrackingStart = exerciseTrackingStart
         )
-        val canEditWorkout = state.workoutPlan.requiresExercises &&
-            historyStart != null &&
-            !selected.isBefore(historyStart) &&
-            !selected.isAfter(today)
+        val historicalState = requestedDate?.let { date ->
+            buildDayState(
+                data = data,
+                records = records,
+                date = date,
+                today = today,
+                goal = goal,
+                historyStart = historyStart,
+                storedLongestStreak = settings.longestStreak,
+                exerciseTrackingStart = exerciseTrackingStart
+            )
+        }
+        val selectedState = historicalState ?: todayState
         return FitTrackUiState(
             setupComplete = settings.setupComplete && settings.goalSteps != null,
             goal = settings.goalSteps,
             schedule = data.schedule,
-            steps = state.steps,
-            status = state.status,
-            dayType = state.dayType,
-            estimatedKcal = state.estimatedKcal,
-            currentStreak = state.currentStreak,
-            longestStreak = state.longestStreak,
-            trackingStatus = state.trackingStatus,
+            steps = selectedState.steps,
+            status = selectedState.status,
+            dayType = selectedState.dayType,
+            estimatedKcal = selectedState.estimatedKcal,
+            currentStreak = selectedState.currentStreak,
+            longestStreak = selectedState.longestStreak,
+            trackingStatus = selectedState.trackingStatus,
             trackingStartedAt = settings.trackingStartedAt,
             historyStartEpochDay = settings.historyStartEpochDay,
             week = WeekPlan.build(
@@ -210,12 +225,34 @@ class MainViewModel @JvmOverloads constructor(
                 exerciseTrackingStart = exerciseTrackingStart
             ),
             today = today,
-            selectedDate = selected,
-            workoutPlan = state.workoutPlan,
-            exerciseCompletion = state.exerciseCompletion,
-            canEditWorkout = canEditWorkout
+            selectedDate = selectedState.date,
+            workoutPlan = selectedState.workoutPlan,
+            exerciseCompletion = selectedState.exerciseCompletion,
+            canEditWorkout = selectedState.canEditWorkout,
+            todayDay = todayState,
+            historicalDay = historicalState
         )
     }
+
+    private fun buildDayState(
+        data: AppData,
+        records: List<DayRecord>,
+        date: LocalDate,
+        today: LocalDate,
+        goal: Int,
+        historyStart: LocalDate?,
+        storedLongestStreak: Int,
+        exerciseTrackingStart: LocalDate
+    ): FitTrackDayState = FitTrackStateBuilder.build(
+        records = records,
+        schedule = data.schedule,
+        goal = goal,
+        today = today,
+        historyStart = historyStart,
+        storedLongestStreak = storedLongestStreak,
+        selectedDate = date,
+        exerciseTrackingStart = exerciseTrackingStart
+    )
 
     private fun buildRecords(
         rows: List<DailyActivityEntity>,
@@ -236,7 +273,8 @@ class MainViewModel @JvmOverloads constructor(
                     date = LocalDate.ofEpochDay(epochDay),
                     steps = 0,
                     trackingStatus = TrackingStatus.OK,
-                    exerciseCompletion = completion
+                    exerciseCompletion = completion,
+                    hasActivityRecord = false
                 )
             }
         }

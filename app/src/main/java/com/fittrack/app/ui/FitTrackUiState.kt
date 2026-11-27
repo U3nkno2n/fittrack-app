@@ -4,6 +4,7 @@ import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseCompletion
+import com.fittrack.app.domain.FitTrackDayState
 import com.fittrack.app.domain.StatusDerivation
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
@@ -21,7 +22,8 @@ data class WeekDayUi(
     val dayType: DayType,
     val trackingStatus: TrackingStatus?,
     val hasOverride: Boolean,
-    val isToday: Boolean
+    val isToday: Boolean,
+    val hasActivityRecord: Boolean = true
 )
 
 data class FitTrackUiState(
@@ -42,7 +44,24 @@ data class FitTrackUiState(
     val selectedDate: LocalDate = today,
     val workoutPlan: WorkoutPlan? = null,
     val exerciseCompletion: ExerciseCompletion = ExerciseCompletion.EMPTY,
-    val canEditWorkout: Boolean = true
+    val canEditWorkout: Boolean = true,
+    val todayDay: FitTrackDayState? = null,
+    val historicalDay: FitTrackDayState? = null
+)
+
+internal fun FitTrackUiState.todayDayState(): FitTrackDayState = todayDay ?: FitTrackDayState(
+    date = today,
+    steps = steps,
+    status = status,
+    dayType = dayType,
+    estimatedKcal = estimatedKcal,
+    currentStreak = currentStreak,
+    longestStreak = longestStreak,
+    trackingStatus = trackingStatus,
+    workoutPlan = workoutPlan ?: WorkoutPlanner.forDate(today, dayType),
+    exerciseCompletion = exerciseCompletion,
+    hasActivityRecord = true,
+    canEditWorkout = canEditWorkout
 )
 
 object WeekPlan {
@@ -67,7 +86,8 @@ object WeekPlan {
                 steps = record?.steps ?: 0,
                 trackingStatus = record?.trackingStatus ?: TrackingStatus.OK,
                 dayTypeOverride = record?.dayTypeOverride,
-                exerciseCompletion = record?.exerciseCompletion ?: ExerciseCompletion.EMPTY
+                exerciseCompletion = record?.exerciseCompletion ?: ExerciseCompletion.EMPTY,
+                hasActivityRecord = record?.hasActivityRecord ?: false
             )
             WeekDayUi(
                 date = date,
@@ -91,7 +111,8 @@ object WeekPlan {
                 ).dayType,
                 trackingStatus = record?.trackingStatus,
                 hasOverride = record?.dayTypeOverride != null,
-                isToday = date == today
+                isToday = date == today,
+                hasActivityRecord = record?.hasActivityRecord ?: false
             )
         }
     }
