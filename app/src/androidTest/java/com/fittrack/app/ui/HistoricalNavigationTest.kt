@@ -40,16 +40,18 @@ class HistoricalNavigationTest {
     private lateinit var viewModelStore: ViewModelStore
 
     @Before
-    fun setUp() = runBlocking {
-        TestEnvironment.deleteDatabase(context, databaseName)
-        database = TestEnvironment.database(context, databaseName)
-        settingsHolder = TestEnvironment.settings(context, settingsName)
-        repository = StepRepository(database, settingsHolder.store)
-        viewModelStore = ViewModelStore()
-        settingsHolder.store.setGoal(8_000)
-        settingsHolder.store.setSetupComplete(true)
-        settingsHolder.store.setHistoryStartEpochDayIfAbsent(today.minusDays(7).toEpochDay())
-        settingsHolder.store.setExerciseTrackingStartEpochDayIfAbsent(today.toEpochDay())
+    fun setUp() {
+        runBlocking {
+            TestEnvironment.deleteDatabase(context, databaseName)
+            database = TestEnvironment.database(context, databaseName)
+            settingsHolder = TestEnvironment.settings(context, settingsName)
+            repository = StepRepository(database, settingsHolder.store)
+            viewModelStore = ViewModelStore()
+            settingsHolder.store.setGoal(8_000)
+            settingsHolder.store.setSetupComplete(true)
+            settingsHolder.store.setHistoryStartEpochDayIfAbsent(today.minusDays(7).toEpochDay())
+            settingsHolder.store.setExerciseTrackingStartEpochDayIfAbsent(today.toEpochDay())
+        }
     }
 
     @After
