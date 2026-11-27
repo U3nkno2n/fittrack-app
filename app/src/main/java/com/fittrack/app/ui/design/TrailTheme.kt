@@ -18,14 +18,14 @@ data class TrailColors(
     val surface: Color = Color(0xFFEFF3E9),
     val ink: Color = Color(0xFF1E2C22),
     val inkSoft: Color = Color(0xFF35473C),
-    val muted: Color = Color(0xFF71806F),
+    val muted: Color = Color(0xFF5E6C5E),
     val accent: Color = Color(0xFF1E2C22),
     val onAccent: Color = Color(0xFFF1F5ED),
     val trail: Color = Color(0xFF1E2C22),
     val trailRemaining: Color = Color(0xFF97A493),
     val halo: Color = Color(0xFFDCE4D4),
     val rule: Color = Color(0xFFBAC5B5),
-    val warning: Color = Color(0xFF9C6A45)
+    val warning: Color = Color(0xFF8F5F3C)
 )
 
 @Immutable

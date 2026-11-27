@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.GoalChoices
@@ -53,7 +55,12 @@ fun SettingsScreen(
             .padding(horizontal = TrailSpace.screen)
             .padding(top = TrailSpace.item, bottom = TrailSpace.section)
     ) {
-        Text(text = "Settings", style = typography.title, color = colors.ink)
+        Text(
+            text = "Settings",
+            style = typography.title,
+            color = colors.ink,
+            modifier = Modifier.semantics { heading() }
+        )
 
         Spacer(modifier = Modifier.height(28.dp))
 

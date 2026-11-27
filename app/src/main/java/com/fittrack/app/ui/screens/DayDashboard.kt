@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -89,7 +91,8 @@ internal fun DayDashboard(
             Text(
                 text = date.format(dateFormatter),
                 style = typography.title,
-                color = colors.ink
+                color = colors.ink,
+                modifier = Modifier.semantics { heading() }
             )
             TrailDayTypePill(
                 dayType = if (isRecovery) "Rest day" else "Exercise day",
@@ -124,13 +127,15 @@ internal fun DayDashboard(
         Text(
             text = NumberFormat.getIntegerInstance().format(day.steps),
             style = typography.display,
-            color = colors.ink
+            color = colors.ink,
+            modifier = Modifier.semantics { contentDescription = "${day.steps} steps" }
         )
 
         Text(
             text = "$percent% of daily goal",
             style = typography.body,
-            color = colors.muted
+            color = colors.muted,
+            modifier = Modifier.semantics { contentDescription = "$percent percent of daily goal" }
         )
 
         Spacer(modifier = Modifier.height(30.dp))
@@ -202,7 +207,12 @@ private fun WorkoutSection(
     val typography = TrailTheme.typography
     val completedCount = completion.completedCount(plan.exercises)
 
-    Text(text = "Workout", style = typography.body, color = colors.inkSoft)
+    Text(
+        text = "Workout",
+        style = typography.body,
+        color = colors.inkSoft,
+        modifier = Modifier.semantics { heading() }
+    )
     Spacer(modifier = Modifier.height(8.dp))
 
     Row(
@@ -257,7 +267,12 @@ private fun RecoverySection() {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
 
-    Text(text = "Recovery", style = typography.body, color = colors.inkSoft)
+    Text(
+        text = "Recovery",
+        style = typography.body,
+        color = colors.inkSoft,
+        modifier = Modifier.semantics { heading() }
+    )
     Spacer(modifier = Modifier.height(10.dp))
     Text(text = "Rest", style = typography.display, color = colors.ink)
     Spacer(modifier = Modifier.height(14.dp))

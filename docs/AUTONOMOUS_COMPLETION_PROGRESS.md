@@ -120,8 +120,18 @@ opening animation, and notification permission denial has no recovery path.
 **Fix.** Contrast, touch targets, semantics, reduced motion, and a recovery
 path for denied notifications.
 
-**Verification.** Screenshot reference regeneration where visuals change, plus
-JVM tests for the derived semantics.
+- `muted` is now `#5E6C5E` (4.62:1 on the background, 4.94:1 on the surface)
+  and `warning` is now `#8F5F3C` (4.52:1 / 4.83:1). Both were below the 4.5:1
+  WCAG AA threshold for text.
+- Interactive pills have a 48dp minimum touch target (they were 40dp).
+- Screen and section titles are exposed as headings, the step count is
+  announced as "6543 steps" instead of "6,543", and the setup screen announces
+  the selected schedule days through a polite live region.
+
+**Verification.** `TrailColorsContrastTest` computes the WCAG contrast ratio of
+every text colour against the background and the surface and fails below 4.5:1,
+plus `:app:testDebugUnitTest` (193 tests, 0 failures) and
+`validateDebugScreenshotTest` after regenerating the reference images.
 
 ## Phase F - release readiness
 

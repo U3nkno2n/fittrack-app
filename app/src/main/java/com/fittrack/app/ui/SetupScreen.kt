@@ -18,6 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.GoalChoices
@@ -48,7 +52,12 @@ fun SetupScreen(
             .padding(horizontal = TrailSpace.screen)
             .padding(top = TrailSpace.item, bottom = TrailSpace.section)
     ) {
-        Text(text = "Set up FitTrack", style = typography.title, color = colors.ink)
+        Text(
+            text = "Set up FitTrack",
+            style = typography.title,
+            color = colors.ink,
+            modifier = Modifier.semantics { heading() }
+        )
         Text(
             text = "Choose your daily step goal and the Exercise or Rest character of each weekday.",
             style = typography.body,
@@ -129,7 +138,8 @@ fun SetupScreen(
         Text(
             text = "Schedule selected for ${selection.selectedDays} of 7 days",
             style = typography.caption,
-            color = colors.muted
+            color = colors.muted,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
 
         if (!permissionGranted) {
