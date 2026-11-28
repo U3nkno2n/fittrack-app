@@ -150,6 +150,8 @@ class StepRepository(
     suspend fun setHistoryStartEpochDayIfAbsent(epochDay: Long) =
         settingsStore.setHistoryStartEpochDayIfAbsent(epochDay)
 
+    suspend fun historyStartEpochDay(): Long? = settingsStore.current().historyStartEpochDay
+
     suspend fun setTrackingStartedAtIfAbsent(wallMs: Long) =
         settingsStore.setTrackingStartedAtIfAbsent(wallMs)
 

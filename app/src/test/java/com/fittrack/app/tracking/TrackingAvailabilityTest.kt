@@ -40,6 +40,7 @@ class TrackingAvailabilityTest {
         val plan = TrackingAvailability.plan(
             lastSyncAt = wallMsOf(lastContact, 23),
             today = todayEpochDay,
+            historyStart = lastContact.toEpochDay(),
             zone = zone
         )
 
@@ -56,6 +57,7 @@ class TrackingAvailabilityTest {
         val plan = TrackingAvailability.plan(
             lastSyncAt = wallMsOf(lastContact, 20),
             today = todayEpochDay,
+            historyStart = lastContact.toEpochDay(),
             zone = zone
         )
 
@@ -79,5 +81,34 @@ class TrackingAvailabilityTest {
 
         assertEquals(listOf(todayEpochDay), plan.partiallyTrackedDays)
         assertTrue(plan.unobservedDays.isEmpty())
+    }
+
+    @Test
+    fun daysBeforeTheHistoryStartAreNeverClassified() {
+        val plan = TrackingAvailability.plan(
+            lastSyncAt = wallMsOf(today.minusDays(400), 12),
+            today = todayEpochDay,
+            historyStart = today.minusDays(5).toEpochDay(),
+            zone = zone
+        )
+
+        assertTrue(plan.partiallyTrackedDays.isEmpty())
+        assertEquals(
+            (today.minusDays(5).toEpochDay()..todayEpochDay).toList(),
+            plan.unobservedDays
+        )
+    }
+
+    @Test
+    fun withoutAHistoryOnlyTheCurrentDayIsClassified() {
+        val plan = TrackingAvailability.plan(
+            lastSyncAt = wallMsOf(today.minusDays(400), 12),
+            today = todayEpochDay,
+            historyStart = null,
+            zone = zone
+        )
+
+        assertTrue(plan.partiallyTrackedDays.isEmpty())
+        assertEquals(listOf(todayEpochDay), plan.unobservedDays)
     }
 }

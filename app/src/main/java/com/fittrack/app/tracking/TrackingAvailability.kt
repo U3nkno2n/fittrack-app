@@ -19,8 +19,10 @@ object TrackingAvailability {
     fun plan(
         lastSyncAt: Long?,
         today: Long,
+        historyStart: Long? = null,
         zone: ZoneId = ZoneId.systemDefault()
     ): TrackingAvailabilityPlan {
+        val firstRelevantDay = historyStart ?: today
         if (lastSyncAt == null) {
             return TrackingAvailabilityPlan(emptyList(), listOf(today))
         }
@@ -28,17 +30,20 @@ object TrackingAvailability {
         if (lastContactDay >= today) {
             return TrackingAvailabilityPlan(listOf(today), emptyList())
         }
-        return TrackingAvailabilityPlan(
-            partiallyTrackedDays = listOf(lastContactDay),
-            unobservedDays = (lastContactDay + 1..today).toList()
-        )
+        val partiallyTracked = if (lastContactDay >= firstRelevantDay) listOf(lastContactDay) else emptyList()
+        val unobserved = (maxOf(lastContactDay + 1, firstRelevantDay)..today).toList()
+        return TrackingAvailabilityPlan(partiallyTracked, unobserved)
     }
 }
 
 suspend fun markTrackingUnavailable(repository: StepRepository) {
     val today = Attribution.todayEpochDay()
     val state = repository.loadSensorState()
-    val plan = TrackingAvailability.plan(state?.lastSyncAt, today)
+    val plan = TrackingAvailability.plan(
+        lastSyncAt = state?.lastSyncAt,
+        today = today,
+        historyStart = repository.historyStartEpochDay()
+    )
     plan.partiallyTrackedDays.forEach { day ->
         repository.setTrackingStatus(day, TrackingStatus.PARTIAL)
     }
