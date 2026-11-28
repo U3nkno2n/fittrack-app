@@ -132,13 +132,14 @@ class StepRepository(
     }
 
     suspend fun setDayTypeOverride(date: LocalDate, dayType: DayType?) {
+        val normalized = dayType?.let { WeeklySchedule.normalizedType(date.dayOfWeek.value, it) }
         database.withTransaction {
             val current = dailyDao.getByDay(date.toEpochDay())
                 ?: DailyActivityEntity(dateEpochDay = date.toEpochDay())
             dailyDao.upsert(
                 current.copy(
-                    dayTypeOverride = dayType?.name,
-                    classificationEdited = dayType != null,
+                    dayTypeOverride = normalized?.name,
+                    classificationEdited = normalized != null,
                     updatedAt = System.currentTimeMillis()
                 )
             )

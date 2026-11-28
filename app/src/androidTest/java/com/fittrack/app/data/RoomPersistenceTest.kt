@@ -169,6 +169,17 @@ class RoomPersistenceTest {
     }
 
     @Test
+    fun aSundayExerciseOverrideIsStoredAsARestDay() = runBlocking {
+        val sunday = LocalDate.of(2026, 11, 29)
+
+        repository.setDayTypeOverride(sunday, DayType.EXERCISE)
+
+        val row = database.dailyActivityDao().getByDay(sunday.toEpochDay())
+        assertEquals(DayType.REST.name, row?.dayTypeOverride)
+        assertEquals(true, row?.classificationEdited)
+    }
+
+    @Test
     fun sensorStateIsRestoredAfterReopen() = runBlocking {
         val state = SensorStateEntity(
             epochId = 1_795_356_749_121L,

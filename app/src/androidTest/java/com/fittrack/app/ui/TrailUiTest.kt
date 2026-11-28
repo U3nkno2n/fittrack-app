@@ -215,9 +215,10 @@ class TrailUiTest {
         composeRule.onNodeWithText(NumberFormat.getIntegerInstance().format(10_000)).performClick()
         composeRule.onNodeWithText("Save and start tracking").assertIsNotEnabled()
 
-        repeat(7) { index ->
+        repeat(6) { index ->
             composeRule.onAllNodesWithText("Exercise")[index].performScrollTo().performClick()
         }
+        composeRule.onAllNodesWithText("Rest")[6].performScrollTo().performClick()
         composeRule.onNodeWithText("Schedule selected for 7 of 7 days").assertIsDisplayed()
         composeRule.onNodeWithText("Save and start tracking").assertIsEnabled()
 
