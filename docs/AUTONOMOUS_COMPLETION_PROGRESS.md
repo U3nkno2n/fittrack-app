@@ -169,6 +169,87 @@ APK is signed with the existing release certificate
 (`979fe9795e0a0674df63837c18b98b5537482c597f017d708819a65e3d61a9d3`), so an
 in-place update keeps the Room database and the settings store.
 
+## Phase G - tracking gap classification
+
+**Finding.** `markTrackingUnavailable` derived the last observed day from the last *step
+event* (`lastEventWallMs`). Three consequences:
+
+- A day the service had observed completely was downgraded to `PARTIAL` whenever the user
+  had not walked that day, so a fully tracked day turned into a tracking gap.
+- The current day was marked `NO_DATA` even while the service was observing it.
+- The days between the last step and today were never recorded at all, so they stayed
+  "missed" instead of "tracking gap".
+
+The service also stopped itself only after a database round trip, although a service that was
+started with `startForegroundService()` has to post its notification within five seconds.
+A rejected foreground promotion could therefore kill the application, and the service asked
+the system to restart it (`START_STICKY`) even though it had just refused to track.
+
+**Fix.**
+
+- `TrackingAvailability.plan` derives the plan from the last service contact
+  (`lastSyncAt`): the day the service stopped on stays partially tracked, the days after it
+  are recorded as unobserved, and recorded steps are never overwritten.
+- `StepRepository.markUnobservedDays` writes the gap records in one transaction and only for
+  days that do not hold a record yet.
+- The plan is bounded by the start of the user history, so a restored baseline from another
+  device cannot produce a gap record for every day since the beginning of the epoch.
+- `TrackingShutdown` stops the service first and writes the availability state on a scope
+  that outlives the service. The refusal paths return `START_NOT_STICKY`.
+- `MainActivity` records the unavailable tracking state when it opens without the activity
+  permission and no longer crashes when the platform rejects the foreground service start.
+- A baseline that is discarded after a reboot marks the current day as partially tracked.
+  `BaselineDecision` now distinguishes a foreign device from a previous boot.
+
+**Verification.** `TrackingAvailabilityTest` (six cases), `TrackingShutdownTest` (the service
+stops before the bookkeeping, a failing bookkeeping is reported),
+`RoomPersistenceTest` (gap records keep recorded steps and stay idempotent),
+`SensorBaselineTest` (the two discard reasons). `:app:testDebugUnitTest` (208 tests, 0
+failures), `:app:lintDebug` (0 issues) and `:app:assembleDebug`.
+
+## Phase H - Sunday stays a full rest day
+
+**Finding.** The approved plan gives Sunday no exercises, but the settings screen still
+offered an exercise choice for Sunday and showed it as saved. The choice was silently
+ignored by the plan builder, so the stored schedule and the shown schedule disagreed.
+
+**Fix.** The schedule stores Sunday as a rest day and reads it back as one, and both the
+setup and the settings screen only offer the rest option for Sunday.
+
+**Verification.** `WeeklyScheduleTest` (Sunday is a rest day, also for a schedule that was
+stored before the fix), `ScheduleSelectionTest` (an exercise choice for Sunday is stored as a
+rest day). `:app:testDebugUnitTest` (208 tests, 0 failures) and `:app:lintDebug` (0 issues).
+
+## Phase I - release engineering and documentation
+
+**Finding.** The release artifact was built but not documented: there was no README, no
+handover and the progress log stopped at phase F.
+
+**Fix.** `README.md` describes what FitTrack does, the architecture, the step tracking, the
+classification and streak rules, the exercise storage, the migrations, the permissions, the
+build and test commands, the update installation and the known limitations.
+`docs/V1_RELEASE_HANDOVER.md` separates the verified, the automated-test-only, the
+physical-device-tested and the unverified functionality. `docs/RELEASE_CHECKLIST.md` now also
+lists the artifact verification commands and the complete device smoke test.
+
+**Verification.** `:app:testDebugUnitTest` (208 tests, 0 failures), `:app:lintDebug` (0
+issues), `:app:validateDebugScreenshotTest`, `:app:assembleDebug`, `:app:assembleRelease`.
+The release APK is signed with the existing release certificate
+(`979fe9795e0a0674df63837c18b98b5537482c597f017d708819a65e3d61a9d3`), is zip aligned, declares
+no `INTERNET` permission and contains no test or debug only dependency.
+
+| | |
+| --- | --- |
+| Artifact | `app/build/outputs/apk/release/app-release.apk` |
+| Size | 25,868,941 bytes |
+| SHA-256 | `aa1f64ee6f6b2ec898e738cd5b9e21ee7c4f9ab743791eb6799906eedcbf1e93` |
+| Version | 1.0.0 (version code 1) |
+
+The screenshot validation is sensitive to the load of the machine and crashed once when it
+ran together with a clean build and all other checks in a single invocation. It passed on its
+own and the failure was a resource problem of the build executor, not a difference in the
+rendered images.
+
 ## Commits
 
 | Phase | Commit message | Status |
@@ -180,6 +261,10 @@ in-place update keeps the Room database and the settings store.
 | D | Keep last known good settings | done |
 | E | Improve accessibility and notification recovery | done |
 | F | Add lint policy and release checklist | done |
+| G | Classify tracking gaps from service liveness | done |
+| G | Bound tracking gap records to the user history | done |
+| H | Keep Sunday a full rest day in the schedule | done |
+| I | Document the v1 release | done |
 
 `git log --oneline` is the source of truth for commit hashes.
 
@@ -189,3 +274,6 @@ in-place update keeps the Room database and the settings store.
   (no KVM, no system images); tests run against the installed release build.
 - Compose UI tests (`TrailUiTest`) cannot run against the release build.
 - R8/minified release behavior is unverified on the device by design.
+- The physical device verification on the Nothing A015 is still open; see
+  `docs/V1_RELEASE_HANDOVER.md`.
+
