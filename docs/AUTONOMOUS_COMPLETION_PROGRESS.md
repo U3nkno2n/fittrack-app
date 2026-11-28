@@ -260,6 +260,33 @@ ran together with a clean build and all other checks in a single invocation. It 
 own and the failure was a resource problem of the build executor, not a difference in the
 rendered images.
 
+## Phase J - physical device verification
+
+**Finding.** The release artifact was built and documented, but the phone was never connected,
+so no device claim was possible.
+
+**Fix.** The signed release build was installed over the existing installation with
+`adb install -r`, which keeps the Room database and the settings store of the daily use. The
+complete device smoke test of `docs/RELEASE_CHECKLIST.md` was then executed on the Nothing
+A015 (Android 16, SDK 36).
+
+**Verification.** The app opens on the current day with the stored goal, the recorded steps and
+the stored longest streak; the week overview lists Monday to Sunday and shows Sunday as a rest
+day; a short walk raised the step count from 2,822 to 2,943; a past day can be opened from the
+week, an exercise check-off is stored for that date only and the other days keep their own
+state; the longest streak stayed at its stored high-water mark of 3 days; the tracking
+notification is visible, brings the app to the front when it is tapped and stays alive while
+the screen is off; after a force stop the service and the notification come back and the day
+is not reported as a tracking gap; after a reboot the boot receiver restarts the tracking and
+the reboot day is reported as partially tracked; revoking the activity permission stops the
+service and removes the notification and the settings screen reports the missing permission,
+and granting it again brings the tracking back.
+
+**Finding.** A day that was already observed until the permission was revoked is reported as
+partially tracked and not as a full tracking gap. That is the honest classification, but the
+checklist expected a tracking gap, so the wording of the checklist and of the handover now
+describes both cases.
+
 ## Commits
 
 | Phase | Commit message | Status |
@@ -276,6 +303,7 @@ rendered images.
 | H | Keep Sunday a full rest day in the schedule | done |
 | H | Keep Sunday overrides consistent with the rest day | done |
 | I | Document the v1 release | done |
+| J | Record the physical device verification | done |
 
 `git log --oneline` is the source of truth for commit hashes.
 
@@ -285,6 +313,7 @@ rendered images.
   (no KVM, no system images); tests run against the installed release build.
 - Compose UI tests (`TrailUiTest`) cannot run against the release build.
 - R8/minified release behavior is unverified on the device by design.
-- The physical device verification on the Nothing A015 is still open; see
-  `docs/V1_RELEASE_HANDOVER.md`.
+- The Room migrations, the exercise completion over a database reopen and the full
+  tracking gap classification are covered by the automated tests only; see
+  `docs/V1_RELEASE_HANDOVER.md` for the exact split.
 

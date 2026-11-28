@@ -46,9 +46,10 @@ needs the explicit approval of the user.
    and that the day is not reported as a tracking gap.
 7. Reboot the phone, open the app and confirm that tracking resumes and that
    the reboot day is reported as partially tracked.
-8. Revoke the activity permission, reopen the app and confirm that the day is
-   reported as a tracking gap. Grant the permission again and confirm that
-   tracking resumes.
+8. Revoke the activity permission, reopen the app and confirm that the tracking service stops
+   and that the settings screen reports the missing permission. A day that was already observed
+   is reported as partially tracked, a day that was never observed is reported as a tracking
+   gap. Grant the permission again and confirm that tracking resumes.
 
 ## Data safety
 
@@ -66,5 +67,6 @@ needs the explicit approval of the user.
   against an installed release build.
 - R8 stays disabled: a minified build cannot be verified on a device without
   replacing the installed app.
-- The device smoke test is still open for the v1 release; see
-  `docs/V1_RELEASE_HANDOVER.md`.
+- The Room migrations, the exercise completion over a database reopen and the
+  full tracking gap classification are covered by the automated tests only; see
+  `docs/V1_RELEASE_HANDOVER.md` for the exact split.

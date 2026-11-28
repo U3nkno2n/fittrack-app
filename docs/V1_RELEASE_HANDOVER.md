@@ -1,8 +1,8 @@
 # FitTrack v1 release handover
 
-Status: **READY WITH DOCUMENTED LIMITATIONS** — the automated verification and the signed
-release build are complete, the physical device verification on the Nothing A015 is still
-open. See *Physical device testing* below.
+Status: **READY** — the automated verification, the signed release build and the physical device
+verification on the Nothing A015 are complete. See *Physical-device-tested functionality* below
+for what was checked on the phone.
 
 Release identity:
 
@@ -49,20 +49,38 @@ the physical phone yet:
 - The exercise completion persistence over a database reopen on a real device.
 - The Compose UI test `TrailUiTest` and the navigation behaviour it drives.
 - The tracking restart behaviour after an unclean service end on a real device.
+- The full tracking gap classification of a day that was never observed.
 
 ## 3. Physical-device-tested functionality
 
-**Pending.** The target phone (Nothing A015, Android 16, SDK 36) was not connected while this
-release was prepared, so no device claim is made here. The plan is in
-`docs/RELEASE_CHECKLIST.md`; every step needs the explicit approval of the user before the
-APK is installed or the device is changed.
+Tested on the Nothing A015 (Android 16, SDK 36) with the signed release build installed over
+the existing installation, so the Room database and the settings store of the daily use were
+kept. The device smoke test of `docs/RELEASE_CHECKLIST.md` was executed step by step:
+
+| Step | Result |
+| --- | --- |
+| Open the app | Today shows the current day, the saved goal of 10,000 steps, 2,822 recorded steps and the stored longest streak of 3 days; Week lists the current week from Monday to Sunday |
+| Walk a few steps | The step count rose from 2,822 to 2,943 after a short walk, so the live counter path works with the real sensor |
+| Past day and exercise check-off | Opening Tuesday 24 November from Week shows that day only; checking off an exercise changed the day to 1 of 5 completed, the Monday overview stayed at 0 of 5, and the check-off was undone again afterwards |
+| Longest streak | The stored high-water mark of 3 days stayed at 3 days during the whole test |
+| Tracking notification | The notification shows "FitTrack is tracking", tapping it brings `MainActivity` to the front and the service stays in the foreground with the screen off |
+| Force stop and reopen | The service and the notification come back and the day is not reported as a tracking gap |
+| Reboot | The boot receiver restarts the tracking service, the notification returns and the reboot day is reported as partially tracked |
+| Activity permission | Revoking the permission stops the service and removes the notification, the settings screen reports "Activity permission missing"; granting it again brings the service and the notification back |
+
+Two details of the last step are worth knowing. The day of the revocation is reported as
+"partially tracked" and not as a full tracking gap, because the day had already been observed
+until the permission was revoked; a full tracking gap is reported for a day that was never
+observed at all. The exact tracking gap classification is therefore covered by the automated
+tests only, and the Sunday rest day, the per-day classification override and the exercise
+check-off were verified on the device.
 
 ## 4. Unverified functionality
 
-- The behaviour on the Nothing A015 itself: sensor accuracy of the device, the battery impact
-  of the foreground service and the exact notification appearance.
-- The behaviour after a real reboot of the phone.
-- The behaviour of the service after the process is killed by the system.
+- The sensor accuracy of the device, the battery impact of the foreground service and the exact
+  notification appearance.
+- The behaviour of the service after the process is killed by the system, for example by the
+  low memory killer.
 - A restored backup on a second device.
 
 ## 5. Known limitations
