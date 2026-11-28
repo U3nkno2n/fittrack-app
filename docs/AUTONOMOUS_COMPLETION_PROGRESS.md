@@ -220,6 +220,16 @@ setup and the settings screen only offer the rest option for Sunday.
 stored before the fix), `ScheduleSelectionTest` (an exercise choice for Sunday is stored as a
 rest day). `:app:testDebugUnitTest` (208 tests, 0 failures) and `:app:lintDebug` (0 issues).
 
+**Follow-up.** A per-date classification override for Sunday was still stored as an exercise
+day although the day is always planned as a rest day, and the setup test still asked for an
+exercise choice on a Sunday that the schedule no longer offers. The override is now stored as a
+rest day and the setup test selects the Sunday rest option.
+
+**Verification.** `RoomPersistenceTest` (a Sunday exercise override is stored as a rest day),
+`TrailUiTest` (the setup test compiles and selects all seven days).
+`:app:testDebugUnitTest` (208 tests, 0 failures), `:app:lintDebug` (0 issues) and
+`:app:assembleDebugAndroidTest`.
+
 ## Phase I - release engineering and documentation
 
 **Finding.** The release artifact was built but not documented: there was no README, no
@@ -242,7 +252,7 @@ no `INTERNET` permission and contains no test or debug only dependency.
 | --- | --- |
 | Artifact | `app/build/outputs/apk/release/app-release.apk` |
 | Size | 25,868,941 bytes |
-| SHA-256 | `aa1f64ee6f6b2ec898e738cd5b9e21ee7c4f9ab743791eb6799906eedcbf1e93` |
+| SHA-256 | `478a02ca7618b221238904c61ec9c2c95ed215e4001abdfc8136e244f56a0ec3` |
 | Version | 1.0.0 (version code 1) |
 
 The screenshot validation is sensitive to the load of the machine and crashed once when it
@@ -264,6 +274,7 @@ rendered images.
 | G | Classify tracking gaps from service liveness | done |
 | G | Bound tracking gap records to the user history | done |
 | H | Keep Sunday a full rest day in the schedule | done |
+| H | Keep Sunday overrides consistent with the rest day | done |
 | I | Document the v1 release | done |
 
 `git log --oneline` is the source of truth for commit hashes.

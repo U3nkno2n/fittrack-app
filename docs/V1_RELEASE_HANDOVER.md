@@ -15,6 +15,8 @@ Release identity:
 | Min SDK | 29 (Android 10) |
 | Target SDK | 36 (Android 16) |
 | Release APK | `app/build/outputs/apk/release/app-release.apk` |
+| Release APK size | 25,868,941 bytes |
+| Release APK SHA-256 | `478a02ca7618b221238904c61ec9c2c95ed215e4001abdfc8136e244f56a0ec3` |
 | Signing certificate (SHA-256) | `979fe9795e0a0674df63837c18b98b5537482c597f017d708819a65e3d61a9d3` |
 
 ## 1. Verified functionality
