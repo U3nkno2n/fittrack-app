@@ -111,6 +111,8 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
     LaunchedEffect(Unit) {
         if (permissionGranted) {
             context.startStepTracking()
+        } else {
+            viewModel.onTrackingUnavailable()
         }
     }
 
@@ -220,7 +222,11 @@ internal fun Context.openNotificationSettings() {
 }
 
 internal fun Context.startStepTracking() {
-    ContextCompat.startForegroundService(this, Intent(this, StepTrackingService::class.java))
+    try {
+        ContextCompat.startForegroundService(this, Intent(this, StepTrackingService::class.java))
+    } catch (error: RuntimeException) {
+        Log.w("FitTrack", "Step tracking could not be started right now", error)
+    }
 }
 
 private const val PERMISSION_POLL_INTERVAL_MS = 15_000L

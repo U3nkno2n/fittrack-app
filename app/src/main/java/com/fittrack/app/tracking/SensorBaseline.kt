@@ -6,7 +6,8 @@ import android.provider.Settings
 
 enum class BaselineDecision {
     TRUST,
-    DISCARD
+    DISCARD_FOREIGN_DEVICE,
+    DISCARD_PREVIOUS_BOOT
 }
 
 object SensorBaseline {
@@ -16,8 +17,8 @@ object SensorBaseline {
         lastEventMonoNs: Long,
         currentElapsedRealtimeNs: Long
     ): BaselineDecision = when {
-        storedDeviceId != null && storedDeviceId != currentDeviceId -> BaselineDecision.DISCARD
-        lastEventMonoNs > currentElapsedRealtimeNs -> BaselineDecision.DISCARD
+        storedDeviceId != null && storedDeviceId != currentDeviceId -> BaselineDecision.DISCARD_FOREIGN_DEVICE
+        lastEventMonoNs > currentElapsedRealtimeNs -> BaselineDecision.DISCARD_PREVIOUS_BOOT
         else -> BaselineDecision.TRUST
     }
 }

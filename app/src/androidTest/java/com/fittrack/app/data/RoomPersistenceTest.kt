@@ -220,6 +220,29 @@ class RoomPersistenceTest {
     }
 
     @Test
+    fun unobservedDaysAreRecordedAsTrackingGapsWithoutLosingRecordedSteps() = runBlocking {
+        repository.addSteps(day - 3, 1_234)
+        repository.markUnobservedDays(day - 3, day - 1)
+
+        val rows = database.dailyActivityDao().observeAll().first().associateBy { it.dateEpochDay }
+        assertEquals(1_234, rows[day - 3]?.steps)
+        assertEquals(TrackingStatus.OK.name, rows[day - 3]?.trackingStatus)
+        assertEquals(TrackingStatus.NO_DATA.name, rows[day - 2]?.trackingStatus)
+        assertEquals(TrackingStatus.NO_DATA.name, rows[day - 1]?.trackingStatus)
+        assertEquals(0, rows[day - 2]?.steps)
+    }
+
+    @Test
+    fun markingTheSameUnobservedRangeTwiceDoesNotDuplicateRows() = runBlocking {
+        repository.markUnobservedDays(day - 1, day)
+        repository.markUnobservedDays(day - 1, day)
+
+        val rows = database.dailyActivityDao().observeAll().first()
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.trackingStatus == TrackingStatus.NO_DATA.name })
+    }
+
+    @Test
     fun anIncompleteScheduleIsRejectedWithoutTouchingStoredRows() = runBlocking {
         repository.saveSetup(
             8_000,

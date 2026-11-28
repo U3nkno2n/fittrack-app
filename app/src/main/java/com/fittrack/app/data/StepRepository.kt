@@ -219,10 +219,20 @@ class StepRepository(
         return days
     }
 
-    suspend fun markUntrackedHistoryGap(firstTrackedDay: Long) {        val historyStart = settingsStore.current().historyStartEpochDay ?: return
+    suspend fun markUntrackedHistoryGap(firstTrackedDay: Long) {
+        val historyStart = settingsStore.current().historyStartEpochDay ?: return
         if (firstTrackedDay <= historyStart) return
+        markUnobservedDays(historyStart, firstTrackedDay - 1)
+    }
+
+    /**
+     * Records the days that were never observed as tracking gaps. Days that already hold a
+     * record keep it, so recorded steps are never overwritten.
+     */
+    suspend fun markUnobservedDays(fromDay: Long, toDay: Long) {
+        if (toDay < fromDay) return
         database.withTransaction {
-            for (day in historyStart until firstTrackedDay) {
+            for (day in fromDay..toDay) {
                 if (dailyDao.getByDay(day) == null) {
                     dailyDao.upsert(
                         DailyActivityEntity(

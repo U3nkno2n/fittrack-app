@@ -18,7 +18,7 @@ class SensorBaselineTest {
     @Test
     fun baselineFromAnotherDeviceIsDiscarded() {
         assertEquals(
-            BaselineDecision.DISCARD,
+            BaselineDecision.DISCARD_FOREIGN_DEVICE,
             SensorBaseline.decide("device-b", currentDeviceId, 1_000_000_000L, elapsedRealtimeNs)
         )
     }
@@ -34,8 +34,16 @@ class SensorBaselineTest {
     @Test
     fun baselineFromAPreviousBootIsDiscarded() {
         assertEquals(
-            BaselineDecision.DISCARD,
+            BaselineDecision.DISCARD_PREVIOUS_BOOT,
             SensorBaseline.decide("device-a", currentDeviceId, 20_000_000_000L, elapsedRealtimeNs)
+        )
+    }
+
+    @Test
+    fun aForeignDeviceIsReportedBeforeAPreviousBoot() {
+        assertEquals(
+            BaselineDecision.DISCARD_FOREIGN_DEVICE,
+            SensorBaseline.decide("device-b", currentDeviceId, 20_000_000_000L, elapsedRealtimeNs)
         )
     }
 

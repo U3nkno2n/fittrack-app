@@ -67,30 +67,14 @@ class StepTrackingService : Service() {
         }
         if (!foregroundReady || !hasActivityPermission()) {
             Log.w(TAG, "ACTIVITY_RECOGNITION not granted, tracking unavailable")
-            serviceScope.launch {
-                persistSafely("permission loss") {
-                    val now = System.currentTimeMillis()
-                    reconcileTrackingSession(now)
-                    markTrackingUnavailable(repository)
-                    repository.endTrackingSession(now)
-                }
-                stopSelf()
-            }
-            return START_STICKY
+            shutdownTracking("permission loss")
+            return START_NOT_STICKY
         }
         val registered = sensorSource.start { counter, eventTimeNs -> processor.submit(counter, eventTimeNs) }
         if (!registered) {
             Log.w(TAG, "Step counter sensor unavailable or registration failed")
-            serviceScope.launch {
-                persistSafely("sensor unavailable") {
-                    val now = System.currentTimeMillis()
-                    reconcileTrackingSession(now)
-                    markTrackingUnavailable(repository)
-                    repository.endTrackingSession(now)
-                }
-                stopSelf()
-            }
-            return START_STICKY
+            shutdownTracking("sensor unavailable")
+            return START_NOT_STICKY
         }
         trackingStarted = true
         serviceScope.launch {
@@ -111,6 +95,19 @@ class StepTrackingService : Service() {
         return START_STICKY
     }
 
+    private fun shutdownTracking(reason: String) {
+        TrackingShutdown(
+            stopService = { stopSelf() },
+            persist = {
+                val now = System.currentTimeMillis()
+                reconcileTrackingSession(now)
+                markTrackingUnavailable(repository)
+                repository.endTrackingSession(now)
+            },
+            onError = { error -> Log.e(TAG, "Failed to persist tracking state during $reason", error) }
+        ).run(shutdownScope)
+    }
+
     private fun startPermissionWatch() {
         serviceScope.launch {
             while (isActive) {
@@ -118,13 +115,7 @@ class StepTrackingService : Service() {
                 if (!hasActivityPermission()) {
                     Log.w(TAG, "ACTIVITY_RECOGNITION no longer available, stopping tracking")
                     sensorSource.stop()
-                    persistSafely("permission loss") {
-                        val now = System.currentTimeMillis()
-                        reconcileTrackingSession(now)
-                        markTrackingUnavailable(repository)
-                        repository.endTrackingSession(now)
-                    }
-                    stopSelf()
+                    shutdownTracking("permission loss")
                     break
                 }
             }
@@ -164,12 +155,12 @@ class StepTrackingService : Service() {
 
     private suspend fun trustedSensorState(): SensorStateEntity? {
         val state = repository.loadSensorState() ?: return null
-        return if (baselineDecision(state) == BaselineDecision.DISCARD) null else state
+        return if (baselineDecision(state) == BaselineDecision.TRUST) state else null
     }
 
     private suspend fun reconcileTrackingSession(nowMs: Long) {
         if (trustedSensorState() == null) {
-            Log.w(TAG, "Skipping interruption reconciliation for a foreign tracking baseline")
+            Log.w(TAG, "Skipping interruption reconciliation for an unusable tracking baseline")
             return
         }
         val days = repository.reconcileTrackingSession(nowMs)
@@ -203,6 +194,11 @@ class StepTrackingService : Service() {
                     repository.setTrackingStartedAtIfAbsent(System.currentTimeMillis())
                     repository.setHistoryStartEpochDayIfAbsent(Attribution.todayEpochDay())
                     repository.markUntrackedHistoryGap(Attribution.todayEpochDay())
+                    val discarded = repository.loadSensorState()?.let { baselineDecision(it) }
+                    if (discarded == BaselineDecision.DISCARD_PREVIOUS_BOOT) {
+                        Log.w(TAG, "Baseline discarded after a reboot, today is only partially tracked")
+                        repository.setTrackingStatus(Attribution.todayEpochDay(), TrackingStatus.PARTIAL)
+                    }
                     repository.saveSensorState(snapshot.toEntity())
                     settingsStore.setSensorDeviceId(deviceId)
                 }
@@ -227,5 +223,11 @@ class StepTrackingService : Service() {
         private const val TAG = "FitTrack"
         private const val PERMISSION_CHECK_INTERVAL_MS = 60_000L
         private const val HEARTBEAT_INTERVAL_MS = 60_000L
+
+        /**
+         * Outlives the service so the availability bookkeeping still finishes after the
+         * service has been stopped.
+         */
+        private val shutdownScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }
