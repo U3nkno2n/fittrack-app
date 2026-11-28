@@ -29,6 +29,7 @@ import com.fittrack.app.ui.design.TrailSpace
 import com.fittrack.app.ui.design.TrailStatusLabel
 import com.fittrack.app.ui.design.TrailTheme
 import java.text.NumberFormat
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -118,21 +119,37 @@ fun SettingsScreen(
                     color = colors.inkSoft,
                     modifier = Modifier.weight(1f)
                 )
-                TrailPill(
-                    text = "Exercise",
-                    selected = state.schedule.typeFor(dayOfWeek) == DayType.EXERCISE,
-                    onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.EXERCISE)) },
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                TrailPill(
-                    text = "Rest",
-                    selected = state.schedule.typeFor(dayOfWeek) == DayType.REST,
-                    onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.REST)) }
-                )
+                if (dayOfWeek == DayOfWeek.SUNDAY.value) {
+                    TrailPill(
+                        text = "Rest",
+                        selected = true,
+                        onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.REST)) }
+                    )
+                } else {
+                    TrailPill(
+                        text = "Exercise",
+                        selected = state.schedule.typeFor(dayOfWeek) == DayType.EXERCISE,
+                        onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.EXERCISE)) },
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                    TrailPill(
+                        text = "Rest",
+                        selected = state.schedule.typeFor(dayOfWeek) == DayType.REST,
+                        onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.REST)) }
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Sunday is always a full rest day.",
+            style = typography.caption,
+            color = colors.muted
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
 
         TrailDivider()
 

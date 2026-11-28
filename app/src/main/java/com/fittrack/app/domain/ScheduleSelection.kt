@@ -10,7 +10,7 @@ data class ScheduleSelection(val selections: Map<Int, DayType> = emptyMap()) {
         get() = DayOfWeek.entries.all { selections.containsKey(it.value) }
 
     fun select(dayOfWeek: Int, dayType: DayType): ScheduleSelection =
-        copy(selections = selections + (dayOfWeek to dayType))
+        copy(selections = selections + (dayOfWeek to WeeklySchedule.normalizedType(dayOfWeek, dayType)))
 
     fun toSchedule(): WeeklySchedule = WeeklySchedule(selections)
 }

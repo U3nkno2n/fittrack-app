@@ -48,6 +48,15 @@ class ScheduleSelectionTest {
     }
 
     @Test
+    fun selectingExerciseForSundayStoresAFullRestDay() {
+        val selection = ScheduleSelection().select(DayOfWeek.SUNDAY.value, DayType.EXERCISE)
+
+        assertEquals(DayType.REST, selection.selections[DayOfWeek.SUNDAY.value])
+        assertEquals(1, selection.selectedDays)
+        assertEquals(DayType.REST, selection.toSchedule().typeFor(DayOfWeek.SUNDAY.value))
+    }
+
+    @Test
     fun existingSavedSelectionsAreKeptWhenSetupIsShownAgain() {
         val saved = ScheduleSelection()
             .select(1, DayType.REST)

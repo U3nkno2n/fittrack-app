@@ -33,6 +33,7 @@ import com.fittrack.app.ui.design.TrailPrimaryButton
 import com.fittrack.app.ui.design.TrailPill
 import com.fittrack.app.ui.design.TrailSpace
 import com.fittrack.app.ui.design.TrailTheme
+import java.time.DayOfWeek
 import java.text.NumberFormat
 
 @Composable
@@ -123,19 +124,35 @@ fun SetupScreen(
                     color = colors.inkSoft,
                     modifier = Modifier.weight(1f)
                 )
-                TrailPill(
-                    text = "Exercise",
-                    selected = selection.selections[dayOfWeek] == DayType.EXERCISE,
-                    onClick = { selection = selection.select(dayOfWeek, DayType.EXERCISE) },
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                TrailPill(
-                    text = "Rest",
-                    selected = selection.selections[dayOfWeek] == DayType.REST,
-                    onClick = { selection = selection.select(dayOfWeek, DayType.REST) }
-                )
+                if (dayOfWeek == DayOfWeek.SUNDAY.value) {
+                    TrailPill(
+                        text = "Rest",
+                        selected = selection.selections[dayOfWeek] == DayType.REST,
+                        onClick = { selection = selection.select(dayOfWeek, DayType.REST) }
+                    )
+                } else {
+                    TrailPill(
+                        text = "Exercise",
+                        selected = selection.selections[dayOfWeek] == DayType.EXERCISE,
+                        onClick = { selection = selection.select(dayOfWeek, DayType.EXERCISE) },
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                    TrailPill(
+                        text = "Rest",
+                        selected = selection.selections[dayOfWeek] == DayType.REST,
+                        onClick = { selection = selection.select(dayOfWeek, DayType.REST) }
+                    )
+                }
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = "Sunday is always a full rest day.",
+            style = typography.caption,
+            color = colors.muted
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
