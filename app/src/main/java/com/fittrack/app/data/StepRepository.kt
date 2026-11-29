@@ -22,6 +22,9 @@ class StepRepository(
     private val scheduleDao = database.weeklyScheduleDao()
     private val sessionDao = database.trackingSessionDao()
 
+    /** The versioned workout plans, the pending submissions and the historical snapshots. */
+    val workoutPlanRepository: WorkoutPlanRepository = WorkoutPlanRepository(database)
+
     val settingsFlow: Flow<AppSettings> = settingsStore.settings
 
     val scheduleFlow: Flow<WeeklySchedule> = scheduleDao.observeAll().map { rows ->
@@ -63,20 +66,30 @@ class StepRepository(
         }
     }
 
+    /**
+     * Records a check-off and captures the prescription of the date.
+     *
+     * The snapshot is written for past dates only and never rewritten, so the record of a day
+     * stays exactly as it was.
+     */
     suspend fun setExerciseCompleted(
         date: LocalDate,
         exerciseId: String,
-        completed: Boolean
+        completed: Boolean,
+        today: LocalDate = LocalDate.now()
     ) {
         require(exerciseId.isNotBlank()) { "Exercise id must not be blank" }
-        exerciseCompletionDao.upsert(
-            ExerciseCompletionEntity(
-                dateEpochDay = date.toEpochDay(),
-                exerciseId = exerciseId,
-                completed = completed,
-                updatedAt = System.currentTimeMillis()
+        database.withTransaction {
+            exerciseCompletionDao.upsert(
+                ExerciseCompletionEntity(
+                    dateEpochDay = date.toEpochDay(),
+                    exerciseId = exerciseId,
+                    completed = completed,
+                    updatedAt = System.currentTimeMillis()
+                )
             )
-        )
+            workoutPlanRepository.captureSnapshotLocked(date, today)
+        }
     }
 
     suspend fun setTrackingStatus(day: Long, status: TrackingStatus) {

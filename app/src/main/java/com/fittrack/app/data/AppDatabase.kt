@@ -11,9 +11,17 @@ import androidx.room.RoomDatabase
         ExerciseCompletionEntity::class,
         SensorStateEntity::class,
         WeeklyScheduleEntity::class,
-        TrackingSessionEntity::class
+        TrackingSessionEntity::class,
+        WorkoutPlanEntity::class,
+        WorkoutPlanVersionEntity::class,
+        WorkoutPlanDayEntity::class,
+        WorkoutPlanExerciseEntity::class,
+        WorkoutPlanProgressionEntity::class,
+        PendingWorkoutSubmissionEntity::class,
+        WorkoutSnapshotEntity::class,
+        WorkoutSnapshotExerciseEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +34,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun weeklyScheduleDao(): WeeklyScheduleDao
 
     abstract fun trackingSessionDao(): TrackingSessionDao
+
+    abstract fun workoutPlanDao(): WorkoutPlanDao
+
+    abstract fun pendingWorkoutSubmissionDao(): PendingWorkoutSubmissionDao
+
+    abstract fun workoutSnapshotDao(): WorkoutSnapshotDao
 
     companion object {
         private const val NAME = "fittrack.db"
@@ -40,7 +54,8 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         FitTrackMigrations.MIGRATION_1_2,
                         FitTrackMigrations.MIGRATION_2_3,
-                        FitTrackMigrations.MIGRATION_3_4
+                        FitTrackMigrations.MIGRATION_3_4,
+                        FitTrackMigrations.MIGRATION_4_5
                     )
                     .build()
                     .also { instance = it }
