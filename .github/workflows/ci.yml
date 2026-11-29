@@ -23,3 +23,6 @@ jobs:
 
       - name: Unit tests, lint and debug build
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Verify the Room migrations against the exported schemas
+        run: python3 scripts/verify-room-migration.py
