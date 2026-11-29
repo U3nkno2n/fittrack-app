@@ -22,7 +22,9 @@ data class ExerciseCompletion(
 data class WorkoutPlan(
     val dayType: DayType,
     val focus: String,
-    val exercises: List<WorkoutExercise>
+    val exercises: List<WorkoutExercise>,
+    val versionId: String? = null,
+    val programmeWeek: Int? = null
 ) {
     val requiresExercises: Boolean
         get() = dayType == DayType.EXERCISE && exercises.isNotEmpty()
@@ -51,11 +53,12 @@ object WorkoutPlanner {
 data class DayCompletionPolicy(
     val goal: Int,
     val schedule: WeeklySchedule,
-    val exerciseTrackingStart: LocalDate? = null
+    val exerciseTrackingStart: LocalDate? = null,
+    val planResolver: DayPlanResolver = LegacyDayPlanResolver(schedule)
 ) {
-    fun planFor(record: DayRecord): WorkoutPlan = WorkoutPlanner.forDate(
+    fun planFor(record: DayRecord): WorkoutPlan = planResolver.resolve(
         date = record.date,
-        scheduledType = schedule.effectiveType(record.date, record.dayTypeOverride)
+        dayTypeOverride = record.dayTypeOverride
     )
 
     fun isWorkoutComplete(record: DayRecord): Boolean {

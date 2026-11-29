@@ -26,7 +26,8 @@ object FitTrackStateBuilder {
         historyStart: LocalDate?,
         storedLongestStreak: Int,
         selectedDate: LocalDate = today,
-        exerciseTrackingStart: LocalDate? = null
+        exerciseTrackingStart: LocalDate? = null,
+        planResolver: DayPlanResolver = LegacyDayPlanResolver(schedule)
     ): FitTrackDayState {
         val selectedRecord = records.firstOrNull { it.date == selectedDate }
         val steps = selectedRecord?.steps ?: 0
@@ -39,12 +40,13 @@ object FitTrackStateBuilder {
                 today = today,
                 historyStart = historyStart,
                 schedule = schedule,
-                exerciseTrackingStart = exerciseTrackingStart
+                exerciseTrackingStart = exerciseTrackingStart,
+                planResolver = planResolver
             )
         }
-        val workoutPlan = WorkoutPlanner.forDate(
+        val workoutPlan = planResolver.resolve(
             date = selectedDate,
-            scheduledType = schedule.effectiveType(selectedDate, selectedRecord?.dayTypeOverride)
+            dayTypeOverride = selectedRecord?.dayTypeOverride
         )
         val currentStreak = StreakCalculator.currentStreak(
             records = records,
@@ -52,7 +54,8 @@ object FitTrackStateBuilder {
             today = today,
             historyStart = historyStart,
             schedule = schedule,
-            exerciseTrackingStart = exerciseTrackingStart
+            exerciseTrackingStart = exerciseTrackingStart,
+            planResolver = planResolver
         )
         val computedLongest = StreakCalculator.longestStreak(
             records = records,
@@ -60,7 +63,8 @@ object FitTrackStateBuilder {
             today = today,
             historyStart = historyStart,
             schedule = schedule,
-            exerciseTrackingStart = exerciseTrackingStart
+            exerciseTrackingStart = exerciseTrackingStart,
+            planResolver = planResolver
         )
         val canEditWorkout = workoutPlan.requiresExercises &&
             historyStart != null &&

@@ -1,0 +1,263 @@
+package com.fittrack.app.domain
+
+/**
+ * The edits that the in-app workout editor can perform.
+ *
+ * Every edit returns a new definition, so the editor never mutates a stored plan. A plan is only
+ * ever changed by saving a new version with an effective date.
+ */
+object WorkoutPlanEditor {
+
+    fun addExercise(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        exercise: PlanExerciseDefinition
+    ): WorkoutPlanDefinition = updateDay(definition, dayOfWeek) { day ->
+        day.copy(exercises = day.exercises + exercise.copy(position = day.exercises.size))
+    }
+
+    fun removeExercise(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        exerciseId: String
+    ): WorkoutPlanDefinition = updateDay(definition, dayOfWeek) { day ->
+        day.copy(
+            exercises = day.exercises.filterNot { it.id == exerciseId }
+                .mapIndexed { index, exercise -> exercise.copy(position = index) }
+        )
+    }
+
+    fun updateExercise(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        exerciseId: String,
+        transform: (PlanExerciseDefinition) -> PlanExerciseDefinition
+    ): WorkoutPlanDefinition = updateDay(definition, dayOfWeek) { day ->
+        day.copy(
+            exercises = day.exercises.map { exercise ->
+                if (exercise.id == exerciseId) transform(exercise) else exercise
+            }
+        )
+    }
+
+    /** Moves an exercise to another weekday and puts it at [position] there. */
+    fun moveExercise(
+        definition: WorkoutPlanDefinition,
+        fromDayOfWeek: Int,
+        toDayOfWeek: Int,
+        exerciseId: String,
+        position: Int
+    ): WorkoutPlanDefinition {
+        val source = definition.dayFor(fromDayOfWeek) ?: return definition
+        val exercise = source.exercises.firstOrNull { it.id == exerciseId } ?: return definition
+        val without = removeExercise(definition, fromDayOfWeek, exerciseId)
+        val base = if (without.dayFor(toDayOfWeek) == null) {
+            addDay(without, toDayOfWeek, DayType.EXERCISE)
+        } else {
+            without
+        }
+        val target = base.dayFor(toDayOfWeek) ?: return definition
+        val updated = target.copy(
+            type = DayType.EXERCISE,
+            exercises = target.exercises.toMutableList().apply {
+                val index = position.coerceIn(0, size)
+                add(index, exercise)
+            }.mapIndexed { index, item -> item.copy(position = index) }
+        )
+        return replaceDay(base, toDayOfWeek, updated)
+    }
+
+    /** Moves an exercise one place up or down inside its day. */
+    fun reorderExercise(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        exerciseId: String,
+        offset: Int
+    ): WorkoutPlanDefinition {
+        val day = definition.dayFor(dayOfWeek) ?: return definition
+        val index = day.exercises.indexOfFirst { it.id == exerciseId }
+        if (index < 0) return definition
+        val target = (index + offset).coerceIn(0, day.exercises.lastIndex)
+        if (target == index) return definition
+        val reordered = day.exercises.toMutableList().apply {
+            add(target, removeAt(index))
+        }.mapIndexed { position, exercise -> exercise.copy(position = position) }
+        return replaceDay(definition, dayOfWeek, day.copy(exercises = reordered))
+    }
+
+    /** Turns a weekday into a workout day or into a rest day. */
+    fun setDayType(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        type: DayType
+    ): WorkoutPlanDefinition = updateDay(definition, dayOfWeek) { day ->
+        if (type == DayType.REST) {
+            day.copy(type = DayType.REST, name = day.name.ifBlank { "Rest" }, exercises = emptyList())
+        } else {
+            day.copy(type = DayType.EXERCISE, name = day.name.ifBlank { "Workout" })
+        }
+    }
+
+    /** Adds a weekday to the plan. */
+    fun addDay(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        type: DayType = DayType.EXERCISE
+    ): WorkoutPlanDefinition {
+        if (definition.dayFor(dayOfWeek) != null) return definition
+        val day = PlanDayDefinition(
+            dayOfWeek = dayOfWeek,
+            name = if (type == DayType.REST) "Rest" else "Workout",
+            type = type,
+            exercises = emptyList()
+        )
+        return definition.copy(days = (definition.days + day).sortedBy { it.dayOfWeek })
+    }
+
+    /** Removes a weekday from the plan. A weekday that is not part of the plan is a rest day. */
+    fun removeDay(definition: WorkoutPlanDefinition, dayOfWeek: Int): WorkoutPlanDefinition =
+        definition.copy(days = definition.days.filterNot { it.dayOfWeek == dayOfWeek })
+
+    fun setProgrammeDuration(definition: WorkoutPlanDefinition, weeks: Int): WorkoutPlanDefinition =
+        definition.copy(durationWeeks = weeks.coerceIn(1, WorkoutPlanJson.MAX_DURATION_WEEKS))
+
+    fun setPlanName(definition: WorkoutPlanDefinition, name: String): WorkoutPlanDefinition =
+        definition.copy(name = name)
+
+    fun setPlanDescription(definition: WorkoutPlanDefinition, description: String?): WorkoutPlanDefinition =
+        definition.copy(description = description?.takeIf { it.isNotBlank() })
+
+    fun setDayName(definition: WorkoutPlanDefinition, dayOfWeek: Int, name: String): WorkoutPlanDefinition =
+        updateDay(definition, dayOfWeek) { it.copy(name = name) }
+
+    fun addProgressionStep(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        exerciseId: String,
+        step: ProgressionStep
+    ): WorkoutPlanDefinition = updateExercise(definition, dayOfWeek, exerciseId) { exercise ->
+        exercise.copy(
+            progression = (exercise.progression + step).sortedBy { it.fromWeek }
+        )
+    }
+
+    fun removeProgressionStep(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        exerciseId: String,
+        fromWeek: Int
+    ): WorkoutPlanDefinition = updateExercise(definition, dayOfWeek, exerciseId) { exercise ->
+        exercise.copy(progression = exercise.progression.filterNot { it.fromWeek == fromWeek })
+    }
+
+    fun updateProgressionStep(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        exerciseId: String,
+        fromWeek: Int,
+        transform: (ProgressionStep) -> ProgressionStep
+    ): WorkoutPlanDefinition = updateExercise(definition, dayOfWeek, exerciseId) { exercise ->
+        exercise.copy(
+            progression = exercise.progression.map { step ->
+                if (step.fromWeek == fromWeek) transform(step) else step
+            }.sortedBy { it.fromWeek }
+        )
+    }
+
+    /** Checks a definition before it is saved. */
+    fun validate(definition: WorkoutPlanDefinition): List<String> {
+        val errors = ArrayList<String>()
+        if (definition.name.isBlank()) {
+            errors.add("The plan needs a name.")
+        }
+        if (definition.durationWeeks < 1 || definition.durationWeeks > WorkoutPlanJson.MAX_DURATION_WEEKS) {
+            errors.add("The programme length must be between 1 and ${WorkoutPlanJson.MAX_DURATION_WEEKS} weeks.")
+        }
+        val seenDays = HashSet<Int>()
+        var workoutDays = 0
+        var exercises = 0
+        definition.days.forEach { day ->
+            if (!seenDays.add(day.dayOfWeek)) {
+                errors.add("${weekdayName(day.dayOfWeek)} is planned twice.")
+            }
+            if (day.type == DayType.EXERCISE) {
+                workoutDays++
+                if (day.exercises.isEmpty()) {
+                    errors.add("${weekdayName(day.dayOfWeek)} is a workout day without an exercise.")
+                }
+            } else if (day.exercises.isNotEmpty()) {
+                errors.add("${weekdayName(day.dayOfWeek)} is a rest day but still lists exercises.")
+            }
+            exercises += day.exercises.size
+            val seenIds = HashSet<String>()
+            day.exercises.forEach { exercise ->
+                if (!seenIds.add(exercise.id)) {
+                    errors.add("${weekdayName(day.dayOfWeek)} uses the exercise id '${exercise.id}' twice.")
+                }
+                if (exercise.name.isBlank()) {
+                    errors.add("An exercise of ${weekdayName(day.dayOfWeek)} has no name.")
+                }
+                if (exercise.target.isEmpty()) {
+                    errors.add("'${exercise.name}' has no target. Add repetitions or a duration.")
+                }
+                var previousToWeek = 0
+                exercise.progression.forEach { step ->
+                    if (step.fromWeek < 1 || step.fromWeek > definition.durationWeeks) {
+                        errors.add(
+                            "'${exercise.name}' has a progression step outside the programme length."
+                        )
+                    }
+                    if (step.toWeek < step.fromWeek || step.toWeek > definition.durationWeeks) {
+                        errors.add(
+                            "'${exercise.name}' has a progression step with an invalid week range."
+                        )
+                    }
+                    if (step.fromWeek <= previousToWeek) {
+                        errors.add("'${exercise.name}' has overlapping progression steps.")
+                    }
+                    previousToWeek = step.toWeek
+                }
+            }
+        }
+        if (workoutDays == 0) {
+            errors.add("A plan needs at least one workout day.")
+        }
+        if (exercises > WorkoutPlanJson.MAX_TOTAL_EXERCISES) {
+            errors.add("A plan may hold at most ${WorkoutPlanJson.MAX_TOTAL_EXERCISES} exercises.")
+        }
+        return errors
+    }
+
+    /** A readable identifier for a new exercise. */
+    fun suggestedExerciseId(name: String, taken: Set<String>): String {
+        val base = name.trim().lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .ifBlank { "exercise" }
+            .take(WorkoutPlanJson.MAX_EXERCISE_ID_LENGTH)
+        if (base !in taken) return base
+        var suffix = 2
+        while ("$base-$suffix" in taken) suffix++
+        return "$base-$suffix"
+    }
+
+    private fun updateDay(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        transform: (PlanDayDefinition) -> PlanDayDefinition
+    ): WorkoutPlanDefinition {
+        val day = definition.dayFor(dayOfWeek) ?: return definition
+        return replaceDay(definition, dayOfWeek, transform(day))
+    }
+
+    private fun replaceDay(
+        definition: WorkoutPlanDefinition,
+        dayOfWeek: Int,
+        day: PlanDayDefinition
+    ): WorkoutPlanDefinition = definition.copy(
+        days = definition.days.map { if (it.dayOfWeek == dayOfWeek) day else it }
+    )
+
+    private fun weekdayName(dayOfWeek: Int): String =
+        java.time.DayOfWeek.of(dayOfWeek).name.lowercase().replaceFirstChar { it.uppercase() }
+}

@@ -29,12 +29,17 @@ sealed interface ExercisePrescription {
         val duration: WorkoutDuration,
         val detail: String? = null
     ) : ExercisePrescription
+
+    /** Used when a plan does not prescribe a countable target for an exercise. */
+    data object Unspecified : ExercisePrescription
 }
 
 data class WorkoutExercise(
     val name: String,
     val prescription: ExercisePrescription,
-    val id: String = name
+    val id: String = name,
+    val description: String? = null,
+    val restSeconds: Int? = null
 )
 
 data class WorkoutDay(
@@ -142,4 +147,52 @@ object BodyweightWorkoutSchedule {
         unit: WorkoutTimeUnit,
         detail: String? = null
     ) = ExercisePrescription.Duration(sets, WorkoutDuration(amount, unit), detail)
+}
+
+/**
+ * The built-in programme as an editable definition.
+ *
+ * It is the starting point of the editor when no stored plan exists, so the user can adjust the
+ * shipped programme without a file.
+ */
+fun BodyweightWorkoutSchedule.asDefinition(): WorkoutPlanDefinition {
+    val days = DayOfWeek.entries.map { day ->
+        val workout = BodyweightWorkoutSchedule.forDay(day)
+        PlanDayDefinition(
+            dayOfWeek = day.value,
+            name = workout.focus,
+            type = if (workout.kind == WorkoutDayKind.RECOVERY) DayType.REST else DayType.EXERCISE,
+            exercises = workout.exercises.mapIndexed { index, exercise ->
+                PlanExerciseDefinition(
+                    id = exercise.id,
+                    name = exercise.name,
+                    description = exercise.description,
+                    restSeconds = exercise.restSeconds,
+                    target = exercise.prescription.toTarget(),
+                    position = index
+                )
+            }
+        )
+    }
+    return WorkoutPlanDefinition(
+        name = "Bodyweight Programme",
+        description = "The programme that shipped with FitTrack.",
+        durationWeeks = 1,
+        days = days
+    )
+}
+
+/** Converts a prescription into the target of a plan definition. */
+fun ExercisePrescription.toTarget(): ExerciseTarget = when (this) {
+    is ExercisePrescription.Repetitions -> ExerciseTarget(
+        sets = sets,
+        repetitions = repetitions,
+        durationSeconds = null
+    )
+    is ExercisePrescription.Duration -> ExerciseTarget(
+        sets = sets,
+        repetitions = null,
+        durationSeconds = if (duration.unit == WorkoutTimeUnit.MINUTES) duration.amount * 60 else duration.amount
+    )
+    ExercisePrescription.Unspecified -> ExerciseTarget.EMPTY
 }

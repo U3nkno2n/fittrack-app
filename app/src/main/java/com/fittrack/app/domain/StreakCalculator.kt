@@ -9,10 +9,11 @@ object StreakCalculator {
         today: LocalDate,
         historyStart: LocalDate?,
         schedule: WeeklySchedule = WeeklySchedule.EMPTY,
-        exerciseTrackingStart: LocalDate? = null
+        exerciseTrackingStart: LocalDate? = null,
+        planResolver: DayPlanResolver = LegacyDayPlanResolver(schedule)
     ): Int {
         if (goal <= 0) return 0
-        val policy = DayCompletionPolicy(goal, schedule, exerciseTrackingStart)
+        val policy = DayCompletionPolicy(goal, schedule, exerciseTrackingStart, planResolver)
         val byDate = records.associateBy { it.date }
         var cursor = if (isCompleted(byDate, today, policy)) today else today.minusDays(1)
         var streak = 0
@@ -31,10 +32,11 @@ object StreakCalculator {
         today: LocalDate,
         historyStart: LocalDate?,
         schedule: WeeklySchedule = WeeklySchedule.EMPTY,
-        exerciseTrackingStart: LocalDate? = null
+        exerciseTrackingStart: LocalDate? = null,
+        planResolver: DayPlanResolver = LegacyDayPlanResolver(schedule)
     ): Int {
         if (goal <= 0) return 0
-        val policy = DayCompletionPolicy(goal, schedule, exerciseTrackingStart)
+        val policy = DayCompletionPolicy(goal, schedule, exerciseTrackingStart, planResolver)
         var best = 0
         var run = 0
         var previous: LocalDate? = null
