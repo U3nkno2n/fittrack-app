@@ -16,7 +16,8 @@ server, no advertising and no telemetry.
 - **Weekly schedule** — the approved bodyweight plan (Monday Push / Core, Tuesday Pull / Core,
   Wednesday Legs, Thursday Walking / Mobility, Friday Full Body, Saturday Skill / Core /
   Static Holds, Sunday Full Rest). The user may turn any workout day into a rest day;
-  Sunday is always a full rest day.
+  the built-in programme rests on Sunday, while a custom workout plan decides on its own
+  whether Sunday carries exercises.
 - **Own workout plans** — a plan describes up to seven days with their own name, type
   (exercise or rest) and exercises with sets, repetitions or a duration, a rest time and an
   optional progression between the programme weeks. The built-in plan stays available until a
@@ -24,9 +25,12 @@ server, no advertising and no telemetry.
 - **Plan import** — a plan file is picked from the device with the system file picker, or
   shared into FitTrack from another app. The document is validated completely; every problem
   of the document is reported at once.
+- **Plan export** — the active plan is written as a JSON file into a location that the user
+  chooses with the system file picker. An exported file is always a valid plan document, so it
+  can be imported again.
 - **Approval before use** — an imported plan waits as a pending submission. The user reviews
   it, approves it with an effective start date or rejects it. A plan that is not approved
-  never changes a single day.
+  never changes a single day. A document that could not be read can be removed.
 - **Effective dates and versions** — every approval stores a new version with its own
   effective start and end date. A day always uses the plan that was effective on that day, so
   an approval never rewrites the past.
@@ -93,7 +97,7 @@ StepTrackingService (foreground service, type health)
 | `DayCompletionPolicy` | `app/src/main/java/com/fittrack/app/domain/ExerciseCompletion.kt` | Step goal plus exercise rules per day |
 | `Attribution` | `app/src/main/java/com/fittrack/app/tracking/Attribution.kt` | Maps sensor timestamps to calendar dates |
 | `TrackingAvailability` | `app/src/main/java/com/fittrack/app/tracking/TrackingAvailability.kt` | Classifies the days around a tracking outage |
-| `FitTrackMigrations` | `app/src/main/java/com/fittrack/app/data/FitTrackMigrations.kt` | Room migrations 1 → 5 |
+| `FitTrackMigrations` | `app/src/main/java/com/fittrack/app/data/FitTrackMigrations.kt` | Room migrations 1 → 6 |
 
 ## How step tracking works
 
@@ -179,23 +183,26 @@ instead of being dropped, so an import can never lose data silently.
 
 The `order` of an exercise is one based in the document. A plan is imported through the system
 file picker or through the share sheet of another app; both routes end in the same submission
-pipeline.
+pipeline. The active plan is exported through the same system file picker, and the written file
+is a document of the same format.
 
 | Step | What happens |
 | --- | --- |
 | Import | The document is validated. A valid plan becomes a pending submission, an invalid one is reported with every problem of the document. |
-| Review | The pending submission shows the plan, its days and its exercises. It can be rejected, or approved with an effective start date. |
+| Review | The pending submission shows the plan, its days and its exercises. It can be rejected, or approved with an effective start date. A document that could not be read can be removed. |
 | Approval | A new plan version is stored with its effective start and end date. The previous version keeps the days before that date. |
 | Use | A date resolves to the version that was effective on that date. A date before the first approval keeps the built-in programme. |
 | History | The plan of a finished day is captured as a snapshot, so a later approval cannot change what that day prescribed. |
 
 The daily step goal applies to every calendar day, including the rest days of a plan. On an
 exercise day of a plan the step goal and every prescribed exercise of that date have to be
-reached; on a rest day the step goal is enough.
+reached; on a rest day the step goal is enough. The resolver never forces a weekday to a rest
+day: only the built-in programme keeps its Sunday full rest day, a custom plan may prescribe
+Sunday exercises and may prescribe a Sunday rest day.
 
 ## Database and migrations
 
-Room schema version 5 with the exported schemas in `app/schemas`. Every schema change ships a
+Room schema version 6 with the exported schemas in `app/schemas`. Every schema change ships a
 migration and a migration test:
 
 | Version | Change | Migration |
@@ -204,9 +211,12 @@ migration and a migration test:
 | 2 → 3 | the tracking session | `MIGRATION_2_3` |
 | 3 → 4 | the exercise completion table | `MIGRATION_3_4` |
 | 4 → 5 | the workout plan tables, the pending submissions and the day snapshots | `MIGRATION_4_5` |
+| 5 → 6 | the content hash of a waiting submission with a unique index | `MIGRATION_5_6` |
 
 The migration adds the new tables and keeps every existing row. It never backfills a plan for
-a historical day, so the days before the first approval keep the built-in programme.
+a historical day, so the days before the first approval keep the built-in programme. The
+migration to version 6 removes older duplicates of a waiting submission before the unique
+index is created, so the same document can never wait twice.
 
 `SettingsStore` keeps the last successfully read preferences and replays them when a read
 fails, so a transient DataStore error can never reset the goal, the schedule or the setup
@@ -253,6 +263,13 @@ verified statically as well:
 ```bash
 python3 scripts/verify-room-migration.py
 ```
+
+The script rebuilds every old schema from the exported schemas, applies the migration
+statements that the Kotlin source really runs and compares the result with the exported schema
+of the new version. It also checks that the existing rows survive, that no foreign key is
+broken, that no unique index holds a duplicate and that the duplicate cleanup of a migration
+really removes the older rows. It exits with a non-zero status when a check fails, so it runs
+in the continuous integration as well.
 
 The instrumentation tests live in `app/src/androidTest` and need a connected device or an
 emulator:

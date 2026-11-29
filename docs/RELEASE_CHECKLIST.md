@@ -60,26 +60,38 @@ These steps apply to a release that ships the plan import (v1.1 and later).
    programme and that the pending submissions list is empty.
 2. Import a plan file with the system file picker, or share one into FitTrack
    from another app, and confirm that it appears as a pending submission.
-3. Open the submission and confirm that the plan, its days and its exercises are
+3. Import the same file again and confirm that it is reported as a duplicate and
+   that the pending list still holds one entry.
+4. Open the submission and confirm that the plan, its days and its exercises are
    shown. Reject it and confirm that no day changes.
-4. Import the plan again, approve it with an effective start date of today and
+5. Import the plan again, approve it with an effective start date of today and
    confirm that today prescribes the exercises of the imported plan.
-5. Open the day before the approval and confirm that it still prescribes the
+6. Open the day before the approval and confirm that it still prescribes the
    programme that was effective on that date.
-6. Open the training activity and confirm that the heatmap and the completion rate
-   match the recorded check-offs.
+7. Export the active plan with the file picker, open the written file and
+   confirm that it holds a plan document of the FitTrack format. Import it again
+   and confirm that it is accepted.
+8. Import a file that is not a plan, confirm that every problem is reported and
+   that the broken document can be removed from the pending list.
+9. Open the training activity and confirm that the heatmap and the completion rate
+   match the recorded check-offs and that a day can be selected with one tap.
 
 ## Data safety
 
 - Room schema files in `app/schemas` are committed and match the database
   version in `AppDatabase`.
 - Every schema change ships with a migration and a migration test.
+- `python3 scripts/verify-room-migration.py` rebuilds every old schema, applies the
+  migration statements of the source and checks the schema, the rows, the foreign
+  keys and the unique indexes. It exits with a non-zero status when a check fails.
 - Backup rules (`res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml`)
   list exactly what leaves the device.
 - The step counter baseline is fingerprinted with the device identity, so a
   restored backup cannot fabricate steps on another device.
 - A migration never backfills a workout plan for a historical day, so an import
   cannot rewrite the past.
+- The content hash of a waiting submission is unique, so the same document can
+  never wait twice.
 
 ## Known limitations
 
