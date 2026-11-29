@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -28,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,11 +47,13 @@ import com.fittrack.app.ui.MainViewModel
 import com.fittrack.app.ui.OpeningAnimation
 import com.fittrack.app.ui.SetupScreen
 import com.fittrack.app.ui.design.TrailBottomBar
+import com.fittrack.app.ui.design.TrailSpace
 import com.fittrack.app.ui.design.TrailTab
 import com.fittrack.app.ui.design.TrailTheme
 import com.fittrack.app.ui.screens.ActivePlanScreen
 import com.fittrack.app.ui.screens.ExerciseActivityScreen
 import com.fittrack.app.ui.screens.PendingSubmissionsScreen
+import com.fittrack.app.ui.screens.PlanFeedbackCard
 import com.fittrack.app.ui.screens.SettingsScreen
 import com.fittrack.app.ui.screens.SubmissionReviewScreen
 import com.fittrack.app.ui.screens.TodayScreen
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
         val setupPreview = BuildConfig.DEBUG &&
             intent?.getBooleanExtra(EXTRA_SETUP_PREVIEW, false) == true
         val coldStart = savedInstanceState == null
+        restoreSharedDocuments(savedInstanceState)
         handleSharedDocument(intent)
         setContent {
             MaterialTheme {
@@ -91,6 +93,44 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleSharedDocument(intent)
+    }
+
+    /**
+     * Keeps the documents that are still waiting for the import.
+     *
+     * The documents of a share intent survive a rotation and a process death, so an import is
+     * never lost when the app is recreated.
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val documents = SharedDocumentStore.pendingDocuments().mapNotNull { it.document }
+        if (documents.isEmpty()) return
+        outState.putStringArrayList(
+            EXTRA_SHARED_URIS,
+            ArrayList(documents.map { it.uri.toString() })
+        )
+        outState.putStringArrayList(
+            EXTRA_SHARED_TYPES,
+            ArrayList(documents.map { it.mimeType ?: "" })
+        )
+    }
+
+    /** Puts the documents of a recreated activity back into the queue. */
+    private fun restoreSharedDocuments(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) return
+        val uris = savedInstanceState.getStringArrayList(EXTRA_SHARED_URIS) ?: return
+        val types = savedInstanceState.getStringArrayList(EXTRA_SHARED_TYPES) ?: arrayListOf()
+        SharedDocumentStore.restore(
+            uris.mapIndexed { index, uri ->
+                SharedIntentRequest(
+                    id = index.toLong(),
+                    document = SharedDocument(
+                        uri = uri.toUri(),
+                        mimeType = types.getOrNull(index)?.takeIf { it.isNotEmpty() }
+                    )
+                )
+            }
+        )
     }
 
     private fun handleSharedDocument(intent: Intent?) {
@@ -121,6 +161,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_SETUP_PREVIEW = "fittrack.debug.setup_preview"
+        private const val EXTRA_SHARED_URIS = "com.fittrack.app.SHARED_URIS"
+        private const val EXTRA_SHARED_TYPES = "com.fittrack.app.SHARED_TYPES"
     }
 }
 
@@ -135,7 +177,7 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
     var permissionGranted by remember { mutableStateOf(context.hasActivityPermission()) }
     var notificationGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var tab by rememberSaveable { mutableStateOf(TrailTab.TODAY) }
-    val scope = rememberCoroutineScope()
+    var exportDocument by remember { mutableStateOf<String?>(null) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -161,14 +203,37 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                submitSharedDocument(
-                    context = context,
-                    document = SharedDocument(uri, context.contentResolver.getType(uri)),
-                    source = WorkoutPlanSource.FILE_PICKER,
-                    viewModel = viewModel
-                )
-            }
+            viewModel.importDocument(
+                uri = uri,
+                mimeType = context.contentResolver.getType(uri),
+                source = WorkoutPlanSource.FILE_PICKER
+            )
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val document = exportDocument
+        if (uri == null) {
+            viewModel.reportPlanFeedback("The export was cancelled.")
+        } else if (document == null) {
+            viewModel.reportPlanFeedback("There is no plan to export.")
+        } else {
+            viewModel.writeExport(uri, document)
+        }
+    }
+
+    val startExport: (String) -> Unit = { name ->
+        val definition = state.plan.activeDefinition
+        val document = definition?.let { viewModel.exportDocument(it) }
+        if (document == null) {
+            viewModel.reportPlanFeedback(
+                "There is no custom plan to export yet. The built-in programme is not a plan file."
+            )
+        } else {
+            exportDocument = document
+            exportLauncher.launch("$name.json")
         }
     }
 
@@ -177,28 +242,6 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
             context.startStepTracking()
         } else {
             viewModel.onTrackingUnavailable()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        SharedDocumentStore.requests.collect { requests ->
-            requests.forEach { request ->
-                SharedDocumentStore.consume(request.id)
-                val document = request.document
-                if (document == null) {
-                    viewModel.reportPlanFeedback(
-                        "The shared message did not contain a file. " +
-                            "Share a FitTrack plan as a JSON file."
-                    )
-                } else {
-                    submitSharedDocument(
-                        context = context,
-                        document = document,
-                        source = WorkoutPlanSource.SHARE,
-                        viewModel = viewModel
-                    )
-                }
-            }
         }
     }
 
@@ -264,7 +307,8 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                         onManage = {
                             viewModel.goBack()
                             viewModel.openEditor()
-                        }
+                        },
+                        onExport = { startExport(state.plan.active?.name ?: "fittrack-plan") }
                     )
                 }
 
@@ -279,6 +323,7 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                             effectiveStart = draft.effectiveStart,
                             today = state.today,
                             errors = draft.errors,
+                            saving = draft.saving,
                             modifier = screenModifier,
                             onChange = { transform -> viewModel.updateEditor(transform) },
                             onEffectiveStartChange = { date -> viewModel.setEditorEffectiveStart(date) },
@@ -297,7 +342,8 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                         onReview = { submissionId ->
                             viewModel.openRoute(FitTrackRoute.SubmissionReview(submissionId))
                         },
-                        onImportJson = { importLauncher.launch(JSON_MIME_TYPES) }
+                        onDismiss = { submissionId -> viewModel.dismissSubmission(submissionId) },
+                        onImportJson = { importLauncher.launch(SUPPORTED_WORKOUT_MIME_TYPES) }
                     )
                 }
 
@@ -313,7 +359,8 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                             modifier = screenModifier,
                             onBack = { viewModel.goBack() },
                             onApprove = { date -> viewModel.approveSubmission(submission.submissionId, date) },
-                            onReject = { viewModel.rejectSubmission(submission.submissionId) }
+                            onReject = { viewModel.rejectSubmission(submission.submissionId) },
+                            onDismiss = { viewModel.dismissSubmission(submission.submissionId) }
                         )
                     }
                 }
@@ -367,9 +414,8 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                             onOpenActivePlan = { viewModel.openRoute(FitTrackRoute.ActivePlan) },
                             onOpenEditor = { viewModel.openEditor() },
                             onOpenPendingSubmissions = { viewModel.openRoute(FitTrackRoute.PendingSubmissions) },
-                            onImportJson = { importLauncher.launch(JSON_MIME_TYPES) },
-                            planFeedback = feedback,
-                            onDismissFeedback = viewModel::dismissPlanFeedback,
+                            onImportJson = { importLauncher.launch(SUPPORTED_WORKOUT_MIME_TYPES) },
+                            onExportJson = { startExport(state.plan.active?.name ?: "fittrack-plan") },
                             modifier = screenModifier
                         )
                     }
@@ -382,63 +428,22 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                     )
                 }
             }
+
+            if (feedback != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = TrailSpace.screen, vertical = TrailSpace.item)
+                ) {
+                    PlanFeedbackCard(
+                        message = feedback!!,
+                        onDismiss = viewModel::dismissPlanFeedback
+                    )
+                }
+            }
         }
     }
-}
-
-/**
- * Reads a shared or picked document and hands it to the shared submission pipeline.
- *
- * Both routes end up in the same place, so a plan can never be activated by the import itself.
- */
-private suspend fun submitSharedDocument(
-    context: Context,
-    document: SharedDocument,
-    source: WorkoutPlanSource,
-    viewModel: MainViewModel
-) {
-    if (!isSupportedWorkoutDocument(document.mimeType)) {
-        viewModel.reportPlanFeedback(
-            "This file type is not supported. Share a FitTrack plan as a JSON file."
-        )
-        return
-    }
-    val name = context.displayNameOf(document.uri)
-    val text = context.readDocument(document.uri)
-    if (text == null) {
-        viewModel.reportPlanFeedback(
-            "The file could not be read. A workout plan may be at most 512 KB."
-        )
-        return
-    }
-    viewModel.submitPlan(text, source, name)
-}
-
-internal val JSON_MIME_TYPES = arrayOf("application/json", "text/json", "text/plain", "*/*")
-
-internal fun Context.readDocument(uri: Uri): String? = try {
-    contentResolver.openInputStream(uri)?.use { stream ->
-        val buffer = ByteArray(MAX_DOCUMENT_BYTES + 1)
-        var total = 0
-        while (total < buffer.size) {
-            val read = stream.read(buffer, total, buffer.size - total)
-            if (read <= 0) break
-            total += read
-        }
-        if (total > MAX_DOCUMENT_BYTES) null else String(buffer, 0, total, Charsets.UTF_8)
-    }
-} catch (error: Exception) {
-    Log.w("FitTrack", "The document could not be read", error)
-    null
-}
-
-internal fun Context.displayNameOf(uri: Uri): String? = try {
-    contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-        val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-        if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
-    }
-} catch (error: Exception) {
-    null
 }
 
 internal fun Context.hasActivityPermission(): Boolean =
@@ -465,5 +470,4 @@ internal fun Context.startStepTracking() {
 }
 
 private const val PERMISSION_POLL_INTERVAL_MS = 15_000L
-private const val MAX_DOCUMENT_BYTES = 512 * 1024
 private val NAV_BAR_SPACE = 78.dp

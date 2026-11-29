@@ -74,6 +74,8 @@ data class PlanOverview(
 data class WorkoutPlanEditorState(
     val definition: WorkoutPlanDefinition,
     val basePlanId: String?,
+    /** The definition the draft was built from, so a renamed exercise keeps its check-offs. */
+    val baseDefinition: WorkoutPlanDefinition? = null,
     val effectiveStart: LocalDate,
     val errors: List<String> = emptyList(),
     val saving: Boolean = false

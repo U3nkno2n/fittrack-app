@@ -24,7 +24,8 @@ sealed interface ApprovalDecision {
  *
  * A submission only becomes active after an explicit approval, and only when it passed the
  * validation of the import. An effective date in the past is refused, because it would rewrite
- * the plan of days that already happened.
+ * the plan of days that already happened. A submission that was already approved or already
+ * rejected is never approved or rejected a second time.
  */
 object WorkoutPlanApproval {
 
@@ -36,13 +37,26 @@ object WorkoutPlanApproval {
         if (submission == null) {
             return ApprovalDecision.Rejected("This submission no longer exists.")
         }
-        WorkoutPlanTimeline.rejectionReason(effectiveStart, today)?.let { reason ->
-            return ApprovalDecision.Rejected(reason)
-        }
-        if (submission.status != PendingSubmissionStatus.VALID) {
-            return ApprovalDecision.Rejected(
+        when (submission.status) {
+            SubmissionStatus.PENDING_VALID -> Unit
+            SubmissionStatus.PENDING_INVALID -> return ApprovalDecision.Rejected(
                 submission.validationError ?: "This submission did not pass validation."
             )
+
+            SubmissionStatus.APPROVED -> return ApprovalDecision.Rejected(
+                "This submission was already approved."
+            )
+
+            SubmissionStatus.REJECTED -> return ApprovalDecision.Rejected(
+                "This submission was already rejected."
+            )
+
+            SubmissionStatus.RECEIVED -> return ApprovalDecision.Rejected(
+                "This submission is still being checked."
+            )
+        }
+        WorkoutPlanTimeline.rejectionReason(effectiveStart, today)?.let { reason ->
+            return ApprovalDecision.Rejected(reason)
         }
         val plan = submission.plan
             ?: return ApprovalDecision.Rejected("This submission has no plan data.")

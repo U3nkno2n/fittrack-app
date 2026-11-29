@@ -80,6 +80,12 @@ interface ExerciseCompletionDao {
     @Query("SELECT * FROM exercise_completion WHERE dateEpochDay = :day")
     suspend fun getByDay(day: Long): List<ExerciseCompletionEntity>
 
+    @Query("SELECT * FROM exercise_completion WHERE dateEpochDay BETWEEN :from AND :to")
+    suspend fun getRange(from: Long, to: Long): List<ExerciseCompletionEntity>
+
+    @Query("DELETE FROM exercise_completion WHERE dateEpochDay = :day AND exerciseId = :exerciseId")
+    suspend fun delete(day: Long, exerciseId: String)
+
     @Query("SELECT * FROM exercise_completion ORDER BY dateEpochDay")
     fun observeAll(): Flow<List<ExerciseCompletionEntity>>
 }

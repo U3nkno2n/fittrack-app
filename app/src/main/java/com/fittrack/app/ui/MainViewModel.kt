@@ -1,9 +1,15 @@
 package com.fittrack.app.ui
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fittrack.app.SharedDocumentStore
+import com.fittrack.app.displayNameOf
+import com.fittrack.app.isSupportedWorkoutDocument
+import com.fittrack.app.readDocument
+import com.fittrack.app.writeDocument
 import com.fittrack.app.data.AppDatabase
 import com.fittrack.app.data.AppSettings
 import com.fittrack.app.data.DailyActivityEntity
@@ -13,15 +19,19 @@ import com.fittrack.app.data.StepRepository
 import com.fittrack.app.domain.ApprovalOutcome
 import com.fittrack.app.domain.BodyweightWorkoutSchedule
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.DismissOutcome
 import com.fittrack.app.domain.GoalChoices
 import com.fittrack.app.domain.PendingSubmission
+import com.fittrack.app.domain.RejectionOutcome
 import com.fittrack.app.domain.StreakCalculator
 import com.fittrack.app.domain.SubmissionOutcome
+import com.fittrack.app.domain.SubmissionStatus
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.domain.WorkoutPlanCatalogue
 import com.fittrack.app.domain.WorkoutPlanDefinition
 import com.fittrack.app.domain.WorkoutPlanEditor
+import com.fittrack.app.domain.WorkoutPlanJson
 import com.fittrack.app.domain.WorkoutPlanResolver
 import com.fittrack.app.domain.WorkoutPlanSource
 import com.fittrack.app.domain.asDefinition
@@ -30,6 +40,7 @@ import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +53,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainViewModel @JvmOverloads constructor(
     application: Application,
@@ -62,6 +74,9 @@ class MainViewModel @JvmOverloads constructor(
 
     private val planFeedback = MutableStateFlow<String?>(null)
     val feedback: StateFlow<String?> = planFeedback.asStateFlow()
+
+    /** The shared documents that this view model already started to import. */
+    private val handledShareRequests = HashSet<Long>()
 
     private val exerciseTrackingBoundary = ExerciseTrackingBoundary(
         scope = viewModelScope,
@@ -127,6 +142,27 @@ class MainViewModel @JvmOverloads constructor(
                         throw cancellation
                     } catch (error: Throwable) {
                         Log.e(TAG, "Failed to persist longest streak", error)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            SharedDocumentStore.requests.collect { requests ->
+                requests.forEach { request ->
+                    if (!handledShareRequests.add(request.id)) return@forEach
+                    val document = request.document
+                    if (document == null) {
+                        planFeedback.value =
+                            "The shared message did not contain a file. " +
+                                "Share a FitTrack plan as a JSON file."
+                        SharedDocumentStore.consume(request.id)
+                    } else {
+                        importDocument(
+                            uri = document.uri,
+                            mimeType = document.mimeType,
+                            source = WorkoutPlanSource.SHARE,
+                            requestId = request.id
+                        )
                     }
                 }
             }
@@ -238,6 +274,8 @@ class MainViewModel @JvmOverloads constructor(
             editorState.value = WorkoutPlanEditorState(
                 definition = definition,
                 basePlanId = version?.planId,
+                baseDefinition = version?.let { resolver.definitionFor(it) }
+                    ?: BodyweightWorkoutSchedule.asDefinition(),
                 effectiveStart = today,
                 errors = emptyList(),
                 saving = false
@@ -259,22 +297,37 @@ class MainViewModel @JvmOverloads constructor(
         editorState.value = state.copy(effectiveStart = date, errors = emptyList())
     }
 
+    /**
+     * Saves the draft of the editor as a new version.
+     *
+     * A second tap while the save is running is ignored, so one draft never becomes two
+     * versions.
+     */
     fun saveEditor() {
         val state = editorState.value ?: return
+        if (state.saving) return
         val errors = WorkoutPlanEditor.validate(state.definition)
         if (errors.isNotEmpty()) {
             editorState.value = state.copy(errors = errors)
             return
         }
+        editorState.value = state.copy(saving = true, errors = emptyList())
         viewModelScope.launch {
-            editorState.value = editorState.value?.copy(saving = true)
             val today = currentDate()
-            val outcome = repository.workoutPlanRepository.saveEditedPlan(
-                definition = state.definition,
-                effectiveStart = state.effectiveStart,
-                today = today,
-                basePlanId = state.basePlanId
-            )
+            val outcome = try {
+                repository.workoutPlanRepository.saveEditedPlan(
+                    definition = state.definition,
+                    effectiveStart = state.effectiveStart,
+                    today = today,
+                    basePlanId = state.basePlanId,
+                    baseDefinition = state.baseDefinition
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Log.e(TAG, "Failed to save the edited plan", error)
+                ApprovalOutcome.Failed("The plan could not be saved. Please try again.")
+            }
             when (outcome) {
                 is ApprovalOutcome.Approved -> {
                     editorState.value = null
@@ -288,6 +341,41 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     /**
+     * Reads a document and hands it to the shared submission pipeline.
+     *
+     * The document is read away from the main thread, so a large file never blocks the user
+     * interface. A document that is not supported, too large or unreadable is reported and never
+     * becomes a pending submission.
+     */
+    fun importDocument(
+        uri: Uri,
+        mimeType: String?,
+        source: WorkoutPlanSource,
+        requestId: Long? = null
+    ) {
+        viewModelScope.launch {
+            if (!isSupportedWorkoutDocument(mimeType)) {
+                planFeedback.value =
+                    "This file type is not supported. Share a FitTrack plan as a JSON file."
+                requestId?.let { SharedDocumentStore.consume(it) }
+                return@launch
+            }
+            val context = getApplication<Application>()
+            val text = withContext(Dispatchers.IO) { context.readDocument(uri) }
+            if (text == null) {
+                planFeedback.value =
+                    "The file could not be read. A workout plan may be at most " +
+                        "${WorkoutPlanJson.MAX_FILE_BYTES / 1024} KB."
+                requestId?.let { SharedDocumentStore.consume(it) }
+                return@launch
+            }
+            val name = withContext(Dispatchers.IO) { context.displayNameOf(uri) }
+            submitPlan(text, source, name)
+            requestId?.let { SharedDocumentStore.consume(it) }
+        }
+    }
+
+    /**
      * Hands a received document to the shared submission pipeline.
      *
      * Both the Android share route and the file picker end up here, and neither of them can
@@ -295,13 +383,22 @@ class MainViewModel @JvmOverloads constructor(
      */
     fun submitPlan(text: String, source: WorkoutPlanSource, sourceName: String?) {
         viewModelScope.launch {
-            val outcome = repository.workoutPlanRepository.submit(text, source, sourceName)
+            val outcome = try {
+                repository.workoutPlanRepository.submit(text, source, sourceName)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Log.e(TAG, "Failed to store the submitted plan", error)
+                SubmissionOutcome.Failed(listOf("The plan could not be stored. Please try again."))
+            }
             when (outcome) {
                 is SubmissionOutcome.Stored -> {
                     val message = when {
                         outcome.duplicate -> "This plan is already waiting for review."
-                        outcome.submission.status == com.fittrack.app.domain.PendingSubmissionStatus.INVALID ->
-                            "The file was stored but did not pass validation."
+                        outcome.submission.status == SubmissionStatus.PENDING_INVALID ->
+                            "The file did not pass validation. Open the pending submissions to see the reason."
+                        outcome.submission.status == SubmissionStatus.RECEIVED ->
+                            "The plan was received and is still being checked."
                         else -> "Plan received. Review it before it becomes active."
                     }
                     planFeedback.value = message
@@ -315,11 +412,18 @@ class MainViewModel @JvmOverloads constructor(
 
     fun approveSubmission(submissionId: String, effectiveStart: LocalDate) {
         viewModelScope.launch {
-            val outcome = repository.workoutPlanRepository.approve(
-                submissionId = submissionId,
-                effectiveStart = effectiveStart,
-                today = currentDate()
-            )
+            val outcome = try {
+                repository.workoutPlanRepository.approve(
+                    submissionId = submissionId,
+                    effectiveStart = effectiveStart,
+                    today = currentDate()
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Log.e(TAG, "Failed to approve the submission", error)
+                ApprovalOutcome.Failed("The plan could not be activated. Please try again.")
+            }
             when (outcome) {
                 is ApprovalOutcome.Approved -> {
                     planFeedback.value = "The plan is active from ${effectiveStart.format(ISO_DATE)}."
@@ -335,11 +439,75 @@ class MainViewModel @JvmOverloads constructor(
 
     fun rejectSubmission(submissionId: String) {
         viewModelScope.launch {
-            persist("submission rejection") {
+            val outcome = try {
                 repository.workoutPlanRepository.reject(submissionId)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Log.e(TAG, "Failed to reject the submission", error)
+                RejectionOutcome.Failed("The submission could not be rejected. Please try again.")
             }
-            planFeedback.value = "The submission was rejected. The active plan did not change."
-            goBack()
+            when (outcome) {
+                is RejectionOutcome.Rejected -> {
+                    planFeedback.value = "The submission was rejected. The active plan did not change."
+                    goBack()
+                }
+                is RejectionOutcome.Failed -> {
+                    planFeedback.value = outcome.reason
+                }
+            }
+        }
+    }
+
+    /** Removes a submission that cannot be used, for example an invalid document. */
+    fun dismissSubmission(submissionId: String) {
+        viewModelScope.launch {
+            val outcome = try {
+                repository.workoutPlanRepository.dismiss(submissionId)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Log.e(TAG, "Failed to dismiss the submission", error)
+                DismissOutcome.Failed("The submission could not be removed. Please try again.")
+            }
+            when (outcome) {
+                is DismissOutcome.Dismissed -> {
+                    planFeedback.value = "The submission was removed."
+                    goBack()
+                }
+                is DismissOutcome.Failed -> {
+                    planFeedback.value = outcome.reason
+                }
+            }
+        }
+    }
+
+    /**
+     * The document of a plan that is exported.
+     *
+     * A plan that does not follow the plan format is never written, so an exported file can
+     * always be imported again.
+     */
+    fun exportDocument(definition: WorkoutPlanDefinition): String? {
+        val errors = WorkoutPlanEditor.validate(definition)
+        if (errors.isNotEmpty()) {
+            planFeedback.value = errors.first()
+            return null
+        }
+        return WorkoutPlanJson.canonicalJson(definition)
+    }
+
+    /** Writes an exported plan into the file that the user chose. */
+    fun writeExport(uri: Uri, document: String) {
+        viewModelScope.launch {
+            val written = withContext(Dispatchers.IO) {
+                getApplication<Application>().writeDocument(uri, document)
+            }
+            planFeedback.value = if (written) {
+                "The plan was exported."
+            } else {
+                "The plan could not be written."
+            }
         }
     }
 

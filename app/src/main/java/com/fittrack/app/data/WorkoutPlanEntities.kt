@@ -137,8 +137,18 @@ data class WorkoutPlanProgressionEntity(
  *
  * A submission never changes the active plan. It stays pending until the user reviews it and
  * approves it with an effective date.
+ *
+ * The [pendingHash] holds the content hash of a waiting submission. It is unique, so the same
+ * document can never be stored twice while it waits, and it is cleared when the submission is
+ * approved, rejected or dismissed.
  */
-@Entity(tableName = "pending_workout_submission", indices = [Index(value = ["status"])])
+@Entity(
+    tableName = "pending_workout_submission",
+    indices = [
+        Index(value = ["status"]),
+        Index(value = ["pendingHash"], unique = true)
+    ]
+)
 data class PendingWorkoutSubmissionEntity(
     @PrimaryKey val submissionId: String,
     val planName: String,
@@ -150,7 +160,8 @@ data class PendingWorkoutSubmissionEntity(
     val status: String,
     val validationError: String?,
     val payloadJson: String?,
-    val contentHash: String
+    val contentHash: String,
+    val pendingHash: String? = null
 )
 
 /**
@@ -228,6 +239,9 @@ interface WorkoutPlanDao {
     @Upsert
     suspend fun upsertProgression(row: WorkoutPlanProgressionEntity)
 
+    @Query("SELECT * FROM workout_plan WHERE planId = :planId")
+    suspend fun plan(planId: String): WorkoutPlanEntity?
+
     @Query("SELECT * FROM workout_plan_version WHERE versionId = :versionId")
     suspend fun version(versionId: String): WorkoutPlanVersionEntity?
 
@@ -265,16 +279,21 @@ interface PendingWorkoutSubmissionDao {
     suspend fun get(submissionId: String): PendingWorkoutSubmissionEntity?
 
     @Query(
-        "SELECT * FROM pending_workout_submission WHERE contentHash = :contentHash " +
-            "AND status IN ('PENDING_VALID', 'PENDING_INVALID') LIMIT 1"
+        "SELECT * FROM pending_workout_submission WHERE pendingHash = :pendingHash LIMIT 1"
     )
-    suspend fun findPendingByHash(contentHash: String): PendingWorkoutSubmissionEntity?
+    suspend fun findPendingByHash(pendingHash: String): PendingWorkoutSubmissionEntity?
 
     @Upsert
     suspend fun upsert(row: PendingWorkoutSubmissionEntity)
 
     @Query("UPDATE pending_workout_submission SET status = :status WHERE submissionId = :submissionId")
     suspend fun updateStatus(submissionId: String, status: String)
+
+    @Query(
+        "UPDATE pending_workout_submission SET status = :status, pendingHash = NULL " +
+            "WHERE submissionId = :submissionId"
+    )
+    suspend fun updateStatusAndRelease(submissionId: String, status: String)
 
     @Query("DELETE FROM pending_workout_submission WHERE submissionId = :submissionId")
     suspend fun delete(submissionId: String)

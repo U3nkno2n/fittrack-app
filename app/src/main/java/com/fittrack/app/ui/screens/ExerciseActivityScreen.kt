@@ -37,6 +37,7 @@ import com.fittrack.app.domain.ActivityDay
 import com.fittrack.app.domain.ActivityLevel
 import com.fittrack.app.domain.ExerciseActivityCalculator
 import com.fittrack.app.domain.ExerciseActivitySummary
+import com.fittrack.app.ui.design.TrailCard
 import com.fittrack.app.ui.design.TrailDivider
 import com.fittrack.app.ui.design.TrailPill
 import com.fittrack.app.ui.design.TrailSpace
@@ -45,10 +46,14 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val cellSize = 13.dp
-private val cellGap = 3.dp
-private val columnWidth = cellSize + cellGap
+/** The touch target of a day. It is large enough to select a day reliably. */
+private val cellTouchSize = 48.dp
+
+/** The visible square of a day. It stays small, so the chart keeps its GitHub shape. */
+private val cellVisualSize = 18.dp
+private val columnWidth = cellTouchSize
 private val weekdayLabelWidth = 30.dp
+private val monthLabelHeight = 18.dp
 private val monthFormatter = DateTimeFormatter.ofPattern("MMM")
 private val fullDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy")
 
@@ -88,15 +93,31 @@ fun ExerciseActivityScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        ActivityHeatmap(
-            summary = summary,
-            selectedDate = selectedDate,
-            onSelectDate = onSelectDate
-        )
+        if (!summary.hasData) {
+            TrailCard {
+                Text(
+                    text = "No training activity in this period yet.",
+                    style = typography.body,
+                    color = colors.ink
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "The chart fills in as soon as you check off the exercises of a day.",
+                    style = typography.caption,
+                    color = colors.muted
+                )
+            }
+        } else {
+            ActivityHeatmap(
+                summary = summary,
+                selectedDate = selectedDate,
+                onSelectDate = onSelectDate
+            )
 
-        Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-        ActivityLegend()
+            ActivityLegend()
+        }
 
         Spacer(modifier = Modifier.height(22.dp))
 
@@ -152,14 +173,11 @@ private fun ActivityHeatmap(
     val horizontalScroll = rememberScrollState()
 
     Row(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.width(weekdayLabelWidth),
-            verticalArrangement = Arrangement.spacedBy(cellGap)
-        ) {
-            Spacer(modifier = Modifier.height(18.dp))
+        Column(modifier = Modifier.width(weekdayLabelWidth)) {
+            Spacer(modifier = Modifier.height(monthLabelHeight))
             DayOfWeek.entries.forEach { day ->
                 Box(
-                    modifier = Modifier.size(cellSize),
+                    modifier = Modifier.size(cellTouchSize),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -177,7 +195,7 @@ private fun ActivityHeatmap(
                 .weight(1f)
                 .horizontalScroll(horizontalScroll)
         ) {
-            Row(modifier = Modifier.height(18.dp)) {
+            Row(modifier = Modifier.height(monthLabelHeight)) {
                 columns.forEach { week ->
                     Box(
                         modifier = Modifier.width(columnWidth),
@@ -185,32 +203,25 @@ private fun ActivityHeatmap(
                     ) {
                         val label = monthLabel(week.firstNotNullOfOrNull { it }?.date)
                         if (label != null) {
-                            Box(modifier = Modifier.width(46.dp)) {
-                                Text(
-                                    text = label,
-                                    style = TrailTheme.typography.caption,
-                                    color = TrailTheme.colors.muted,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                            Text(
+                                text = label,
+                                style = TrailTheme.typography.caption,
+                                color = TrailTheme.colors.muted,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.padding(top = cellGap),
-                horizontalArrangement = Arrangement.spacedBy(cellGap)
-            ) {
+            Row {
                 columns.forEach { week ->
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(cellGap)
-                    ) {
+                    Column {
                         (0..6).forEach { index ->
                             val day = week.getOrNull(index)
                             if (day == null) {
-                                Spacer(modifier = Modifier.size(cellSize))
+                                Spacer(modifier = Modifier.size(cellTouchSize))
                             } else {
                                 ActivityCell(
                                     day = day,
@@ -236,9 +247,7 @@ private fun ActivityCell(
     val fill = activityColor(day.level, colors.surface, colors.halo, colors.rule, colors.accent, colors.muted)
     Box(
         modifier = Modifier
-            .size(cellSize)
-            .clip(RoundedCornerShape(3.dp))
-            .background(fill)
+            .size(cellTouchSize)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -247,44 +256,52 @@ private fun ActivityCell(
             )
             .semantics {
                 contentDescription = activityDescription(day)
-            }
+            },
+        contentAlignment = Alignment.Center
     ) {
-        if (day.level == ActivityLevel.UNKNOWN) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val step = 4.dp.toPx()
-                var offset = -size.height
-                while (offset < size.width) {
-                    drawLine(
-                        color = colors.rule,
-                        start = androidx.compose.ui.geometry.Offset(offset, size.height),
-                        end = androidx.compose.ui.geometry.Offset(offset + size.height, 0f),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    offset += step
+        Box(
+            modifier = Modifier
+                .size(cellVisualSize)
+                .clip(RoundedCornerShape(4.dp))
+                .background(fill)
+        ) {
+            if (day.level == ActivityLevel.UNKNOWN) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val step = 4.dp.toPx()
+                    var offset = -size.height
+                    while (offset < size.width) {
+                        drawLine(
+                            color = colors.rule,
+                            start = androidx.compose.ui.geometry.Offset(offset, size.height),
+                            end = androidx.compose.ui.geometry.Offset(offset + size.height, 0f),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                        offset += step
+                    }
                 }
             }
-        }
-        if (day.level == ActivityLevel.UNKNOWN || day.level == ActivityLevel.REST) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(
-                        width = 1.dp,
-                        color = colors.rule.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(3.dp)
-                    )
-            )
-        }
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(
-                        width = 2.dp,
-                        color = colors.ink,
-                        shape = RoundedCornerShape(3.dp)
-                    )
-            )
+            if (day.level == ActivityLevel.UNKNOWN || day.level == ActivityLevel.REST) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(
+                            width = 1.dp,
+                            color = colors.rule.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(4.dp)
+                        )
+                )
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(
+                            width = 2.dp,
+                            color = colors.ink,
+                            shape = RoundedCornerShape(4.dp)
+                        )
+                )
+            }
         }
     }
 }

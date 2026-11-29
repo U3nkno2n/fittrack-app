@@ -87,7 +87,8 @@ fun interface DayPlanResolver {
  * The resolver of the built-in programme that shipped with FitTrack v1.
  *
  * It stays the fallback for every date that no stored plan version covers, so the v1 behaviour
- * and the v1 history keep working unchanged.
+ * and the v1 history keep working unchanged. The built-in programme treats Sunday as a full rest
+ * day, and the weekly schedule of the legacy programme does the same.
  */
 class LegacyDayPlanResolver(
     private val schedule: WeeklySchedule = WeeklySchedule.EMPTY
@@ -102,6 +103,11 @@ class LegacyDayPlanResolver(
  * A stored snapshot always wins for a past date, because it records exactly what the user saw
  * and checked off on that day. Every other date is resolved through the effective dates of the
  * immutable plan versions.
+ *
+ * The resolver never forces a weekday to a rest day. A stored plan decides on its own which of
+ * its days carry exercises, so a custom plan may prescribe Sunday exercises and may prescribe a
+ * Sunday rest day. Only the built-in programme keeps its Sunday full rest day, and it is used
+ * for every date that no stored plan version covers.
  */
 class WorkoutPlanResolver(
     private val catalogue: WorkoutPlanCatalogue,
@@ -216,13 +222,25 @@ class WorkoutPlanResolver(
 
 /** Resolves the target of an exercise for a programme week. */
 fun PlanExercise.resolvedTarget(week: Int): ExerciseTarget {
-    val step = progression.firstOrNull { week >= it.fromWeek && week <= it.toWeek }
-    if (step == null) return target
-    return ExerciseTarget(
-        sets = step.target.sets ?: target.sets,
-        repetitions = step.target.repetitions ?: target.repetitions,
-        durationSeconds = step.target.durationSeconds ?: target.durationSeconds
-    )
+    val step = progression.firstOrNull { week >= it.fromWeek && week <= it.toWeek } ?: return target
+    val sets = step.target.sets ?: target.sets
+    return when {
+        step.target.repetitions != null -> ExerciseTarget.of(
+            sets = sets,
+            repetitions = step.target.repetitions
+        )
+
+        step.target.durationSeconds != null -> ExerciseTarget.of(
+            sets = sets,
+            durationSeconds = step.target.durationSeconds
+        )
+
+        else -> ExerciseTarget.of(
+            sets = sets,
+            repetitions = target.repetitions,
+            durationSeconds = target.durationSeconds
+        )
+    }
 }
 
 fun PlanExercise.toWorkoutExercise(week: Int): WorkoutExercise {

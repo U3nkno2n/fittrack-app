@@ -153,20 +153,24 @@ object BodyweightWorkoutSchedule {
  * The built-in programme as an editable definition.
  *
  * It is the starting point of the editor when no stored plan exists, so the user can adjust the
- * shipped programme without a file.
+ * shipped programme without a file. The exercise identifiers follow the documented format, so the
+ * draft is a valid plan document and can be exported and imported again.
  */
 fun BodyweightWorkoutSchedule.asDefinition(): WorkoutPlanDefinition {
     val days = DayOfWeek.entries.map { day ->
         val workout = BodyweightWorkoutSchedule.forDay(day)
+        val taken = HashSet<String>()
         PlanDayDefinition(
             dayOfWeek = day.value,
             name = workout.focus,
             type = if (workout.kind == WorkoutDayKind.RECOVERY) DayType.REST else DayType.EXERCISE,
             exercises = workout.exercises.mapIndexed { index, exercise ->
+                val id = WorkoutPlanRules.suggestedExerciseId(exercise.name, taken)
+                taken.add(id)
                 PlanExerciseDefinition(
-                    id = exercise.id,
+                    id = id,
                     name = exercise.name,
-                    description = exercise.description,
+                    description = exercise.prescription.prescriptionDetail(),
                     restSeconds = exercise.restSeconds,
                     target = exercise.prescription.toTarget(),
                     position = index
@@ -180,6 +184,13 @@ fun BodyweightWorkoutSchedule.asDefinition(): WorkoutPlanDefinition {
         durationWeeks = 1,
         days = days
     )
+}
+
+/** The detail of a prescription, for example 'Per side'. */
+private fun ExercisePrescription.prescriptionDetail(): String? = when (this) {
+    is ExercisePrescription.Repetitions -> detail
+    is ExercisePrescription.Duration -> detail
+    ExercisePrescription.Unspecified -> null
 }
 
 /** Converts a prescription into the target of a plan definition. */

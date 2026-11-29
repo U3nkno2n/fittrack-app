@@ -15,10 +15,28 @@ data class ExerciseTarget(
     val hasRepetitions: Boolean get() = repetitions != null
     val hasDuration: Boolean get() = durationSeconds != null
 
+    /** True when the target counts repetitions and holds a duration at the same time. */
+    val mixesTargets: Boolean get() = hasRepetitions && hasDuration
+
     fun isEmpty(): Boolean = sets == null && repetitions == null && durationSeconds == null
 
     companion object {
         val EMPTY = ExerciseTarget()
+
+        /**
+         * Builds a target that never mixes repetitions and a duration.
+         *
+         * Repetitions win when both are given, so a target can never carry two kinds of count.
+         */
+        fun of(
+            sets: Int? = null,
+            repetitions: Int? = null,
+            durationSeconds: Int? = null
+        ): ExerciseTarget = if (repetitions != null) {
+            ExerciseTarget(sets = sets, repetitions = repetitions)
+        } else {
+            ExerciseTarget(sets = sets, durationSeconds = durationSeconds)
+        }
     }
 }
 

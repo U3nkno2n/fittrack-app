@@ -75,14 +75,53 @@ object WorkoutPlanTimeline {
      * The check is used by the tests and by the approval, so an overlap can never reach the
      * database.
      */
-    fun hasNoOverlap(versions: List<PlanVersion>): Boolean {
+    fun hasNoOverlap(versions: List<PlanVersion>): Boolean = overlapReason(versions) == null
+
+    /**
+     * The reason why two versions cover the same day, or null when every day is covered once.
+     *
+     * The message names both versions, so the user can see which plan version conflicts with the
+     * one they want to approve.
+     */
+    fun overlapReason(versions: List<PlanVersion>): String? {
         var coveredUntil: LocalDate? = null
-        versions.sortedBy { it.effectiveStart }.forEach { version ->
-            val covered = coveredUntil
-            if (covered != null && !version.effectiveStart.isAfter(covered)) return false
+        var coveredVersion: PlanVersion? = null
+        versions.sortedWith(compareBy({ it.effectiveStart }, { it.versionNumber })).forEach { version ->
+            val until = coveredUntil
+            if (until != null && !version.effectiveStart.isAfter(until)) {
+                return "The plan version '${version.name}' starts on ${version.effectiveStart} while " +
+                    "'${coveredVersion?.name}' still covers that day. " +
+                    "Choose another start date."
+            }
             coveredUntil = version.effectiveEnd ?: LocalDate.MAX
+            coveredVersion = version
         }
-        return true
+        return null
+    }
+
+    /**
+     * The versions that remain when a new version starts on [effectiveStart].
+     *
+     * The new version is never part of the result. A version that already runs is closed the day
+     * before and a version that starts later is dropped, so the result covers every day at most
+     * once.
+     */
+    fun versionsAfter(
+        versions: List<PlanVersion>,
+        effectiveStart: LocalDate,
+        newVersionId: String
+    ): List<PlanVersion> {
+        val closures = closures(versions, effectiveStart, newVersionId).associateBy { it.versionId }
+        return versions.filter { version ->
+            version.versionId != newVersionId && closures[version.versionId]?.superseded != true
+        }.map { version ->
+            val closure = closures[version.versionId]
+            if (closure == null || closure.effectiveEnd == null) {
+                version
+            } else {
+                version.copy(effectiveEnd = closure.effectiveEnd)
+            }
+        }
     }
 
     /** The reason why a plan cannot start on [effectiveStart], or null when it can. */

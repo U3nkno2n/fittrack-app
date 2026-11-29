@@ -27,6 +27,7 @@ import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseTarget
 import com.fittrack.app.domain.PendingSubmission
 import com.fittrack.app.domain.PlanExerciseDefinition
+import com.fittrack.app.domain.SubmissionStatus
 import com.fittrack.app.domain.WorkoutPlanDefinition
 import com.fittrack.app.ui.ActivePlanUi
 import com.fittrack.app.ui.design.TrailCard
@@ -66,7 +67,8 @@ fun ActivePlanScreen(
     definition: WorkoutPlanDefinition?,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
-    onManage: () -> Unit = {}
+    onManage: () -> Unit = {},
+    onExport: () -> Unit = {}
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
@@ -123,6 +125,15 @@ fun ActivePlanScreen(
         TrailPrimaryButton(
             text = "Manage plan",
             onClick = onManage,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        TrailPill(
+            text = "Export JSON",
+            selected = false,
+            onClick = onExport,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -284,10 +295,13 @@ fun PendingSubmissionsScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onReview: (String) -> Unit = {},
+    onDismiss: (String) -> Unit = {},
     onImportJson: () -> Unit = {}
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
+    val valid = submissions.filter { it.status == SubmissionStatus.PENDING_VALID }
+    val invalid = submissions.filter { it.status != SubmissionStatus.PENDING_VALID }
 
     Column(
         modifier = modifier
@@ -330,8 +344,11 @@ fun PendingSubmissionsScreen(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                submissions.forEach { submission ->
+                valid.forEach { submission ->
                     PendingSubmissionCard(submission = submission, onReview = onReview)
+                }
+                invalid.forEach { submission ->
+                    InvalidSubmissionCard(submission = submission, onReview = onReview, onDismiss = onDismiss)
                 }
             }
         }
@@ -353,7 +370,6 @@ private fun PendingSubmissionCard(
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
-    val invalid = submission.status == com.fittrack.app.domain.PendingSubmissionStatus.INVALID
 
     TrailCard {
         Row(
@@ -368,21 +384,17 @@ private fun PendingSubmissionCard(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = if (invalid) "Invalid" else "Valid",
+                text = "Valid",
                 style = typography.label,
-                color = if (invalid) colors.warning else colors.muted
+                color = colors.muted
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = if (invalid) {
-                "The file did not pass validation."
-            } else {
-                "${submission.durationWeeks} weeks · " +
-                    "${submission.workoutDayCount} workout days · " +
-                    "${submission.restDayCount} rest days · " +
-                    "${submission.exerciseCount} exercises"
-            },
+            text = "${submission.durationWeeks} weeks · " +
+                "${submission.workoutDayCount} workout days · " +
+                "${submission.restDayCount} rest days · " +
+                "${submission.exerciseCount} exercises",
             style = typography.caption,
             color = colors.muted
         )
@@ -391,7 +403,60 @@ private fun PendingSubmissionCard(
             style = typography.caption,
             color = colors.muted
         )
-        if (invalid && submission.validationError != null) {
+        Spacer(modifier = Modifier.height(12.dp))
+        TrailPill(
+            text = "Review",
+            selected = false,
+            onClick = { onReview(submission.submissionId) }
+        )
+    }
+}
+
+/**
+ * A submission that could not be read as a plan.
+ *
+ * It is never an approvable plan, it shows the reason of the failure and it can be removed, so
+ * a broken document does not stay in the list forever.
+ */
+@Composable
+private fun InvalidSubmissionCard(
+    submission: PendingSubmission,
+    onReview: (String) -> Unit,
+    onDismiss: (String) -> Unit
+) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+
+    TrailCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Text(
+                text = submission.planName,
+                style = typography.title,
+                color = colors.ink,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Invalid",
+                style = typography.label,
+                color = colors.warning
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "This file did not pass validation, so it can never become a plan.",
+            style = typography.caption,
+            color = colors.muted
+        )
+        Text(
+            text = "Received ${formatSubmitted(submission.submittedAt)}",
+            style = typography.caption,
+            color = colors.muted
+        )
+        if (submission.validationError != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = submission.validationError,
@@ -400,11 +465,18 @@ private fun PendingSubmissionCard(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        TrailPill(
-            text = if (invalid) "Details" else "Review",
-            selected = false,
-            onClick = { onReview(submission.submissionId) }
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TrailPill(
+                text = "Details",
+                selected = false,
+                onClick = { onReview(submission.submissionId) }
+            )
+            TrailPill(
+                text = "Remove",
+                selected = false,
+                onClick = { onDismiss(submission.submissionId) }
+            )
+        }
     }
 }
 
@@ -416,14 +488,15 @@ fun SubmissionReviewScreen(
     selectedEffectiveStart: LocalDate? = null,
     onBack: () -> Unit = {},
     onApprove: (LocalDate) -> Unit = {},
-    onReject: () -> Unit = {}
+    onReject: () -> Unit = {},
+    onDismiss: () -> Unit = {}
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
     var effectiveStart by remember(submission.submissionId, selectedEffectiveStart) {
         mutableStateOf(selectedEffectiveStart ?: today)
     }
-    val invalid = submission.status == com.fittrack.app.domain.PendingSubmissionStatus.INVALID
+    val invalid = submission.status != SubmissionStatus.PENDING_VALID
 
     Column(
         modifier = modifier
@@ -462,8 +535,8 @@ fun SubmissionReviewScreen(
             }
             Spacer(modifier = Modifier.height(18.dp))
             TrailPrimaryButton(
-                text = "Reject",
-                onClick = onReject,
+                text = "Remove",
+                onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth()
             )
             return@Column

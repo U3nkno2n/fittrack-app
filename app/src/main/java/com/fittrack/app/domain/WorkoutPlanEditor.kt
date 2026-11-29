@@ -164,14 +164,42 @@ object WorkoutPlanEditor {
         )
     }
 
-    /** Checks a definition before it is saved. */
+    /**
+     * Checks a definition before it is saved.
+     *
+     * The editor and the plan document share the same rules. The friendly checks below name the
+     * field that has to be fixed, and the plan document is read back afterwards, so a value that
+     * the parser would refuse can never be saved or exported.
+     */
     fun validate(definition: WorkoutPlanDefinition): List<String> {
+        val errors = fieldErrors(definition)
+        if (errors.isNotEmpty()) return errors
+        return when (val result = WorkoutPlanJson.parse(WorkoutPlanJson.canonicalJson(definition))) {
+            is WorkoutPlanParseResult.Valid -> emptyList()
+            is WorkoutPlanParseResult.Invalid -> result.errors
+        }
+    }
+
+    /** The problems of a definition that the editor itself can explain. */
+    private fun fieldErrors(definition: WorkoutPlanDefinition): List<String> {
         val errors = ArrayList<String>()
         if (definition.name.isBlank()) {
             errors.add("The plan needs a name.")
         }
-        if (definition.durationWeeks < 1 || definition.durationWeeks > WorkoutPlanJson.MAX_DURATION_WEEKS) {
-            errors.add("The programme length must be between 1 and ${WorkoutPlanJson.MAX_DURATION_WEEKS} weeks.")
+        if (definition.name.length > WorkoutPlanRules.MAX_PLAN_NAME_LENGTH) {
+            errors.add(
+                "The plan name must be at most ${WorkoutPlanRules.MAX_PLAN_NAME_LENGTH} characters."
+            )
+        }
+        definition.description?.let { description ->
+            if (description.length > WorkoutPlanRules.MAX_DESCRIPTION_LENGTH) {
+                errors.add(
+                    "The description must be at most ${WorkoutPlanRules.MAX_DESCRIPTION_LENGTH} characters."
+                )
+            }
+        }
+        if (definition.durationWeeks < 1 || definition.durationWeeks > WorkoutPlanRules.MAX_DURATION_WEEKS) {
+            errors.add("The programme length must be between 1 and ${WorkoutPlanRules.MAX_DURATION_WEEKS} weeks.")
         }
         val seenDays = HashSet<Int>()
         var workoutDays = 0
@@ -179,6 +207,9 @@ object WorkoutPlanEditor {
         definition.days.forEach { day ->
             if (!seenDays.add(day.dayOfWeek)) {
                 errors.add("${weekdayName(day.dayOfWeek)} is planned twice.")
+            }
+            if (day.name.isBlank()) {
+                errors.add("${weekdayName(day.dayOfWeek)} needs a name.")
             }
             if (day.type == DayType.EXERCISE) {
                 workoutDays++
@@ -194,11 +225,25 @@ object WorkoutPlanEditor {
                 if (!seenIds.add(exercise.id)) {
                     errors.add("${weekdayName(day.dayOfWeek)} uses the exercise id '${exercise.id}' twice.")
                 }
+                if (exercise.id.isBlank()) {
+                    errors.add("An exercise of ${weekdayName(day.dayOfWeek)} has no identifier.")
+                } else if (!WorkoutPlanRules.isValidExerciseId(exercise.id)) {
+                    errors.add(
+                        "'${exercise.id}' is not a valid identifier. " +
+                            "Use lowercase letters, digits and dashes, for example 'push-ups'."
+                    )
+                }
                 if (exercise.name.isBlank()) {
                     errors.add("An exercise of ${weekdayName(day.dayOfWeek)} has no name.")
                 }
                 if (exercise.target.isEmpty()) {
                     errors.add("'${exercise.name}' has no target. Add repetitions or a duration.")
+                }
+                if (exercise.target.mixesTargets) {
+                    errors.add(
+                        "'${exercise.name}' counts repetitions and holds a duration at the same time. " +
+                            "Use one of them."
+                    )
                 }
                 var previousToWeek = 0
                 exercise.progression.forEach { step ->
@@ -215,6 +260,12 @@ object WorkoutPlanEditor {
                     if (step.fromWeek <= previousToWeek) {
                         errors.add("'${exercise.name}' has overlapping progression steps.")
                     }
+                    if (step.target.mixesTargets) {
+                        errors.add(
+                            "A progression step of '${exercise.name}' counts repetitions and holds a " +
+                                "duration at the same time. Use one of them."
+                        )
+                    }
                     previousToWeek = step.toWeek
                 }
             }
@@ -222,24 +273,15 @@ object WorkoutPlanEditor {
         if (workoutDays == 0) {
             errors.add("A plan needs at least one workout day.")
         }
-        if (exercises > WorkoutPlanJson.MAX_TOTAL_EXERCISES) {
-            errors.add("A plan may hold at most ${WorkoutPlanJson.MAX_TOTAL_EXERCISES} exercises.")
+        if (exercises > WorkoutPlanRules.MAX_TOTAL_EXERCISES) {
+            errors.add("A plan may hold at most ${WorkoutPlanRules.MAX_TOTAL_EXERCISES} exercises.")
         }
         return errors
     }
 
     /** A readable identifier for a new exercise. */
-    fun suggestedExerciseId(name: String, taken: Set<String>): String {
-        val base = name.trim().lowercase()
-            .replace(Regex("[^a-z0-9]+"), "-")
-            .trim('-')
-            .ifBlank { "exercise" }
-            .take(WorkoutPlanJson.MAX_EXERCISE_ID_LENGTH)
-        if (base !in taken) return base
-        var suffix = 2
-        while ("$base-$suffix" in taken) suffix++
-        return "$base-$suffix"
-    }
+    fun suggestedExerciseId(name: String, taken: Set<String>): String =
+        WorkoutPlanRules.suggestedExerciseId(name, taken)
 
     private fun updateDay(
         definition: WorkoutPlanDefinition,

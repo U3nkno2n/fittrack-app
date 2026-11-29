@@ -149,7 +149,7 @@ fun SetupScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         Text(
-            text = "Sunday is always a full rest day.",
+            text = "The built-in programme rests on Sunday.",
             style = typography.caption,
             color = colors.muted
         )

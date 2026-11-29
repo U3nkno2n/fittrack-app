@@ -23,7 +23,7 @@ import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.ExerciseTarget
 import com.fittrack.app.domain.FitTrackStateBuilder
 import com.fittrack.app.domain.PendingSubmission
-import com.fittrack.app.domain.PendingSubmissionStatus
+import com.fittrack.app.domain.SubmissionStatus
 import com.fittrack.app.domain.PlanDayDefinition
 import com.fittrack.app.domain.PlanExerciseDefinition
 import com.fittrack.app.domain.ProgressionStep
@@ -174,7 +174,7 @@ private val previewSubmission = PendingSubmission(
     source = WorkoutPlanSource.FILE_PICKER,
     sourceName = "upper-body.json",
     submittedAt = 1_763_944_000_000L,
-    status = PendingSubmissionStatus.VALID,
+    status = SubmissionStatus.PENDING_VALID,
     validationError = null,
     plan = previewDefinition
 )
@@ -187,7 +187,7 @@ private val previewInvalidSubmission = PendingSubmission(
     source = WorkoutPlanSource.SHARE,
     sourceName = "broken.json",
     submittedAt = 1_763_944_000_000L,
-    status = PendingSubmissionStatus.INVALID,
+    status = SubmissionStatus.PENDING_INVALID,
     validationError = "plan.days[1].exercises[0]: an exercise cannot have both repetitions and a duration.",
     plan = null
 )

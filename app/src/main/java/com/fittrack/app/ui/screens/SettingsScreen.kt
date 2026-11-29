@@ -52,8 +52,7 @@ fun SettingsScreen(
     onOpenEditor: () -> Unit = {},
     onOpenPendingSubmissions: () -> Unit = {},
     onImportJson: () -> Unit = {},
-    planFeedback: String? = null,
-    onDismissFeedback: () -> Unit = {}
+    onExportJson: () -> Unit = {}
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
@@ -121,7 +120,8 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Sunday is always a full rest day.",
+            text = "The built-in programme rests on Sunday. A custom workout plan can prescribe " +
+                "Sunday exercises.",
             style = typography.caption,
             color = colors.muted
         )
@@ -141,13 +141,9 @@ fun SettingsScreen(
             onOpenActivePlan = onOpenActivePlan,
             onOpenEditor = onOpenEditor,
             onOpenPendingSubmissions = onOpenPendingSubmissions,
-            onImportJson = onImportJson
+            onImportJson = onImportJson,
+            onExportJson = onExportJson
         )
-
-        if (planFeedback != null) {
-            Spacer(modifier = Modifier.height(14.dp))
-            PlanFeedbackCard(message = planFeedback, onDismiss = onDismissFeedback)
-        }
 
         Spacer(modifier = Modifier.height(18.dp))
 
@@ -267,7 +263,8 @@ private fun WorkoutPlanSection(
     onOpenActivePlan: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenPendingSubmissions: () -> Unit,
-    onImportJson: () -> Unit
+    onImportJson: () -> Unit,
+    onExportJson: () -> Unit
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
@@ -327,12 +324,12 @@ private fun WorkoutPlanSection(
             TrailPill(
                 text = "Review",
                 selected = false,
-                enabled = plan.pending.isNotEmpty(),
                 onClick = onOpenPendingSubmissions
             )
         }
 
         ImportJsonCard(onImportJson = onImportJson)
+        ExportJsonCard(onExportJson = onExportJson)
     }
 }
 
@@ -351,6 +348,24 @@ internal fun ImportJsonCard(onImportJson: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(12.dp))
         TrailPill(text = "Import JSON", selected = false, onClick = onImportJson)
+    }
+}
+
+/** The card that writes the active plan into a file of the user. */
+@Composable
+internal fun ExportJsonCard(onExportJson: () -> Unit) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+    TrailCard {
+        Text(text = "Export JSON", style = typography.label, color = colors.muted)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Save the active plan as a JSON file that FitTrack can import again.",
+            style = typography.caption,
+            color = colors.muted
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        TrailPill(text = "Export JSON", selected = false, onClick = onExportJson)
     }
 }
 

@@ -52,6 +52,7 @@ fun WorkoutPlanEditorScreen(
     today: LocalDate,
     modifier: Modifier = Modifier,
     errors: List<String> = emptyList(),
+    saving: Boolean = false,
     onChange: ((WorkoutPlanDefinition) -> WorkoutPlanDefinition) -> Unit = {},
     onEffectiveStartChange: (LocalDate) -> Unit = {},
     onSave: () -> Unit = {},
@@ -194,8 +195,9 @@ fun WorkoutPlanEditorScreen(
         }
 
         TrailPrimaryButton(
-            text = "Save plan",
+            text = if (saving) "Saving…" else "Save plan",
             onClick = onSave,
+            enabled = !saving,
             modifier = Modifier.fillMaxWidth()
         )
     }

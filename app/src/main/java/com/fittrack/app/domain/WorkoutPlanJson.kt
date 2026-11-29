@@ -25,20 +25,20 @@ object WorkoutPlanJson {
     const val FORMAT_ID = "fittrack-workout"
     const val SCHEMA_VERSION = 1
 
-    const val MAX_FILE_BYTES = 512 * 1024
-    const val MAX_DAYS = 7
-    const val MAX_EXERCISES_PER_DAY = 30
-    const val MAX_TOTAL_EXERCISES = 200
-    const val MAX_DURATION_WEEKS = 104
-    const val MAX_SETS = 100
-    const val MAX_REPETITIONS = 1_000
-    const val MAX_DURATION_SECONDS = 86_400
-    const val MAX_REST_SECONDS = 3_600
-    const val MAX_PLAN_NAME_LENGTH = 120
-    const val MAX_DAY_NAME_LENGTH = 80
-    const val MAX_EXERCISE_NAME_LENGTH = 80
-    const val MAX_DESCRIPTION_LENGTH = 1_000
-    const val MAX_EXERCISE_ID_LENGTH = 64
+    const val MAX_FILE_BYTES = WorkoutPlanRules.MAX_FILE_BYTES
+    const val MAX_DAYS = WorkoutPlanRules.MAX_DAYS
+    const val MAX_EXERCISES_PER_DAY = WorkoutPlanRules.MAX_EXERCISES_PER_DAY
+    const val MAX_TOTAL_EXERCISES = WorkoutPlanRules.MAX_TOTAL_EXERCISES
+    const val MAX_DURATION_WEEKS = WorkoutPlanRules.MAX_DURATION_WEEKS
+    const val MAX_SETS = WorkoutPlanRules.MAX_SETS
+    const val MAX_REPETITIONS = WorkoutPlanRules.MAX_REPETITIONS
+    const val MAX_DURATION_SECONDS = WorkoutPlanRules.MAX_DURATION_SECONDS
+    const val MAX_REST_SECONDS = WorkoutPlanRules.MAX_REST_SECONDS
+    const val MAX_PLAN_NAME_LENGTH = WorkoutPlanRules.MAX_PLAN_NAME_LENGTH
+    const val MAX_DAY_NAME_LENGTH = WorkoutPlanRules.MAX_DAY_NAME_LENGTH
+    const val MAX_EXERCISE_NAME_LENGTH = WorkoutPlanRules.MAX_EXERCISE_NAME_LENGTH
+    const val MAX_DESCRIPTION_LENGTH = WorkoutPlanRules.MAX_DESCRIPTION_LENGTH
+    const val MAX_EXERCISE_ID_LENGTH = WorkoutPlanRules.MAX_EXERCISE_ID_LENGTH
 
     private val weekdayNames = mapOf(
         "MONDAY" to DayOfWeek.MONDAY,
@@ -50,7 +50,7 @@ object WorkoutPlanJson {
         "SUNDAY" to DayOfWeek.SUNDAY
     )
 
-    private val exerciseIdPattern = Regex("^[a-z0-9][a-z0-9-]*$")
+    private val exerciseIdPattern = WorkoutPlanRules.exerciseIdPattern
 
     fun parse(text: String): WorkoutPlanParseResult {
         if (text.toByteArray(Charsets.UTF_8).size > MAX_FILE_BYTES) {

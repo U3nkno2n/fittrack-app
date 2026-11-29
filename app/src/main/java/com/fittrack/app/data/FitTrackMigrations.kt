@@ -41,4 +41,30 @@ object FitTrackMigrations {
             WorkoutPlanSchema.CREATE_STATEMENTS.forEach(db::execSQL)
         }
     }
+
+    /**
+     * The duplicate protection of the pending submissions.
+     *
+     * The waiting submissions carry their content hash in a unique column, so the same document
+     * can never be stored twice while it waits. Older duplicates of a waiting submission are
+     * removed first, because the unique index would refuse them.
+     */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE pending_workout_submission ADD COLUMN pendingHash TEXT")
+            db.execSQL(
+                "DELETE FROM pending_workout_submission WHERE status IN ('PENDING_VALID', 'PENDING_INVALID') " +
+                    "AND rowid NOT IN (SELECT MAX(rowid) FROM pending_workout_submission " +
+                    "WHERE status IN ('PENDING_VALID', 'PENDING_INVALID') GROUP BY contentHash)"
+            )
+            db.execSQL(
+                "UPDATE pending_workout_submission SET pendingHash = contentHash " +
+                    "WHERE status IN ('PENDING_VALID', 'PENDING_INVALID')"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_workout_submission_pendingHash` " +
+                    "ON `pending_workout_submission` (`pendingHash`)"
+            )
+        }
+    }
 }

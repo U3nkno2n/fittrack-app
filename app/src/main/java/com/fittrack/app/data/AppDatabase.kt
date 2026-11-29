@@ -21,7 +21,7 @@ import androidx.room.RoomDatabase
         WorkoutSnapshotEntity::class,
         WorkoutSnapshotExerciseEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -55,7 +55,8 @@ abstract class AppDatabase : RoomDatabase() {
                         FitTrackMigrations.MIGRATION_1_2,
                         FitTrackMigrations.MIGRATION_2_3,
                         FitTrackMigrations.MIGRATION_3_4,
-                        FitTrackMigrations.MIGRATION_4_5
+                        FitTrackMigrations.MIGRATION_4_5,
+                        FitTrackMigrations.MIGRATION_5_6
                     )
                     .build()
                     .also { instance = it }
