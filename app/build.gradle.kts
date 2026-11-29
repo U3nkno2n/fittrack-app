@@ -91,6 +91,17 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+    }
+
+    sourceSets {
+        // The helpers of the persistence tests are shared by the unit tests and the device tests.
+        getByName("test") {
+            kotlin.srcDir("src/sharedTest/java")
+        }
+        getByName("androidTest") {
+            kotlin.srcDir("src/sharedTest/java")
+        }
     }
 
     lint {
@@ -136,6 +147,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.espresso.core)

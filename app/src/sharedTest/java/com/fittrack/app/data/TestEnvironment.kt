@@ -11,23 +11,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withTimeoutOrNull
 
 class TestSettingsStore(val store: SettingsStore, private val scope: CoroutineScope) {
     suspend fun release() {
         scope.cancel()
-        scope.coroutineContext[Job]?.join()
+        withTimeoutOrNull(RELEASE_TIMEOUT_MILLIS) {
+            scope.coroutineContext[Job]?.join()
+        }
+    }
+
+    private companion object {
+        const val RELEASE_TIMEOUT_MILLIS = 5_000L
     }
 }
 
 object TestEnvironment {
-    fun database(context: Context, name: String): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, name)
+    fun database(context: Context, name: String): AppDatabase {
+        val database = Room.databaseBuilder(context, AppDatabase::class.java, name)
             .addMigrations(
                 FitTrackMigrations.MIGRATION_1_2,
                 FitTrackMigrations.MIGRATION_2_3,
-                FitTrackMigrations.MIGRATION_3_4
+                FitTrackMigrations.MIGRATION_3_4,
+                FitTrackMigrations.MIGRATION_4_5
             )
             .build()
+        database.openHelper.writableDatabase
+        return database
+    }
 
     fun settings(context: Context, name: String, reset: Boolean = true): TestSettingsStore {
         val file = File(context.cacheDir, name)
