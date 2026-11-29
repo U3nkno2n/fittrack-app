@@ -38,6 +38,10 @@ service-account*.json
 # Logs
 *.log
 
+# Generated Python bytecode
+__pycache__/
+*.pyc
+
 # OS files
 .DS_Store
 Thumbs.db

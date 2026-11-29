@@ -11,6 +11,7 @@ Run every step before a release build is published. The release signing key live
 ./gradlew :app:validateDebugScreenshotTest
 ./gradlew :app:assembleDebug
 ./gradlew :app:assembleRelease
+python3 scripts/verify-room-migration.py
 ```
 
 `lintDebug` fails on warnings as well as errors. The dependency version
@@ -51,6 +52,23 @@ needs the explicit approval of the user.
    is reported as partially tracked, a day that was never observed is reported as a tracking
    gap. Grant the permission again and confirm that tracking resumes.
 
+## Workout plan smoke test
+
+These steps apply to a release that ships the plan import (v1.1 and later).
+
+1. Open Settings and confirm that the workout plan section shows the active
+   programme and that the pending submissions list is empty.
+2. Import a plan file with the system file picker, or share one into FitTrack
+   from another app, and confirm that it appears as a pending submission.
+3. Open the submission and confirm that the plan, its days and its exercises are
+   shown. Reject it and confirm that no day changes.
+4. Import the plan again, approve it with an effective start date of today and
+   confirm that today prescribes the exercises of the imported plan.
+5. Open the day before the approval and confirm that it still prescribes the
+   programme that was effective on that date.
+6. Open the training activity and confirm that the heatmap and the completion rate
+   match the recorded check-offs.
+
 ## Data safety
 
 - Room schema files in `app/schemas` are committed and match the database
@@ -60,6 +78,8 @@ needs the explicit approval of the user.
   list exactly what leaves the device.
 - The step counter baseline is fingerprinted with the device identity, so a
   restored backup cannot fabricate steps on another device.
+- A migration never backfills a workout plan for a historical day, so an import
+  cannot rewrite the past.
 
 ## Known limitations
 
