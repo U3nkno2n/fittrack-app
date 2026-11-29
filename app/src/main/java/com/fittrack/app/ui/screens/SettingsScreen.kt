@@ -22,6 +22,7 @@ import com.fittrack.app.domain.GoalChoices
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.ui.FitTrackUiState
+import com.fittrack.app.ui.design.TrailCard
 import com.fittrack.app.ui.design.TrailDivider
 import com.fittrack.app.ui.design.TrailPill
 import com.fittrack.app.ui.design.TrailPrimaryButton
@@ -43,10 +44,16 @@ fun SettingsScreen(
     permissionGranted: Boolean,
     onRequestPermission: () -> Unit,
     onGoalChange: (Int) -> Unit,
-    onScheduleChange: (WeeklySchedule) -> Unit,
     modifier: Modifier = Modifier,
     notificationsBlocked: Boolean = false,
-    onOpenNotificationSettings: () -> Unit = {}
+    onOpenNotificationSettings: () -> Unit = {},
+    onScheduleChange: (WeeklySchedule) -> Unit = {},
+    onOpenActivePlan: () -> Unit = {},
+    onOpenEditor: () -> Unit = {},
+    onOpenPendingSubmissions: () -> Unit = {},
+    onImportJson: () -> Unit = {},
+    planFeedback: String? = null,
+    onDismissFeedback: () -> Unit = {}
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
@@ -106,40 +113,10 @@ fun SettingsScreen(
             modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
         )
 
-        (1..7).forEach { dayOfWeek ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = weekdayName(dayOfWeek),
-                    style = typography.body,
-                    color = colors.inkSoft,
-                    modifier = Modifier.weight(1f)
-                )
-                if (dayOfWeek == DayOfWeek.SUNDAY.value) {
-                    TrailPill(
-                        text = "Rest",
-                        selected = true,
-                        onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.REST)) }
-                    )
-                } else {
-                    TrailPill(
-                        text = "Exercise",
-                        selected = state.schedule.typeFor(dayOfWeek) == DayType.EXERCISE,
-                        onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.EXERCISE)) },
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                    TrailPill(
-                        text = "Rest",
-                        selected = state.schedule.typeFor(dayOfWeek) == DayType.REST,
-                        onClick = { onScheduleChange(state.schedule.withType(dayOfWeek, DayType.REST)) }
-                    )
-                }
-            }
-        }
+        WeeklyScheduleRows(
+            schedule = state.schedule,
+            onScheduleChange = onScheduleChange
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -148,6 +125,29 @@ fun SettingsScreen(
             style = typography.caption,
             color = colors.muted
         )
+
+        Spacer(modifier = Modifier.height(26.dp))
+
+        Text(text = "Workout plan", style = typography.body, color = colors.ink)
+        Text(
+            text = "Plans live on this device. An imported plan waits for your approval.",
+            style = typography.caption,
+            color = colors.muted,
+            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+        )
+
+        WorkoutPlanSection(
+            state = state,
+            onOpenActivePlan = onOpenActivePlan,
+            onOpenEditor = onOpenEditor,
+            onOpenPendingSubmissions = onOpenPendingSubmissions,
+            onImportJson = onImportJson
+        )
+
+        if (planFeedback != null) {
+            Spacer(modifier = Modifier.height(14.dp))
+            PlanFeedbackCard(message = planFeedback, onDismiss = onDismissFeedback)
+        }
 
         Spacer(modifier = Modifier.height(18.dp))
 
@@ -208,6 +208,165 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun WeeklyScheduleRows(
+    schedule: WeeklySchedule,
+    onScheduleChange: (WeeklySchedule) -> Unit
+) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+
+    (1..7).forEach { dayOfWeek ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = weekdayName(dayOfWeek),
+                style = typography.body,
+                color = colors.inkSoft,
+                modifier = Modifier.weight(1f)
+            )
+            if (dayOfWeek == DayOfWeek.SUNDAY.value) {
+                TrailPill(
+                    text = "Rest",
+                    selected = true,
+                    onClick = { onScheduleChange(schedule.withType(dayOfWeek, DayType.REST)) }
+                )
+            } else {
+                TrailPill(
+                    text = "Exercise",
+                    selected = schedule.typeFor(dayOfWeek) == DayType.EXERCISE,
+                    onClick = { onScheduleChange(schedule.withType(dayOfWeek, DayType.EXERCISE)) },
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                TrailPill(
+                    text = "Rest",
+                    selected = schedule.typeFor(dayOfWeek) == DayType.REST,
+                    onClick = { onScheduleChange(schedule.withType(dayOfWeek, DayType.REST)) }
+                )
+            }
+        }
+    }
+}
+
+private fun weekdayName(dayOfWeek: Int): String = when (dayOfWeek) {
+    1 -> "Monday"
+    2 -> "Tuesday"
+    3 -> "Wednesday"
+    4 -> "Thursday"
+    5 -> "Friday"
+    6 -> "Saturday"
+    else -> "Sunday"
+}
+
+@Composable
+private fun WorkoutPlanSection(
+    state: FitTrackUiState,
+    onOpenActivePlan: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onOpenPendingSubmissions: () -> Unit,
+    onImportJson: () -> Unit
+) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+    val plan = state.plan
+    val active = plan.active
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TrailCard {
+            Text(text = "Active plan", style = typography.label, color = colors.muted)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = active?.name ?: "Bodyweight programme",
+                style = typography.title,
+                color = colors.ink
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = active?.let {
+                    "Version ${it.versionNumber} · Effective ${it.effectiveStart.format(historyDateFormatter)}"
+                } ?: "Version 1 · Active since the start of your history",
+                style = typography.caption,
+                color = colors.muted
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TrailPill(text = "Manage plan", selected = false, onClick = onOpenEditor)
+                TrailPill(text = "Details", selected = false, onClick = onOpenActivePlan)
+            }
+        }
+
+        plan.upcoming?.let { upcoming ->
+            TrailCard {
+                Text(text = "Scheduled change", style = typography.label, color = colors.muted)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = upcoming.name, style = typography.body, color = colors.ink)
+                Text(
+                    text = "Starts ${upcoming.effectiveStart.format(historyDateFormatter)}",
+                    style = typography.caption,
+                    color = colors.muted
+                )
+            }
+        }
+
+        TrailCard {
+            Text(text = "Pending submissions", style = typography.label, color = colors.muted)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (plan.pending.isEmpty()) {
+                    "No plan is waiting for review"
+                } else {
+                    "${plan.pending.size} waiting for review"
+                },
+                style = typography.body,
+                color = colors.ink
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            TrailPill(
+                text = "Review",
+                selected = false,
+                enabled = plan.pending.isNotEmpty(),
+                onClick = onOpenPendingSubmissions
+            )
+        }
+
+        ImportJsonCard(onImportJson = onImportJson)
+    }
+}
+
+/** The card that starts a JSON import. */
+@Composable
+internal fun ImportJsonCard(onImportJson: () -> Unit) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+    TrailCard {
+        Text(text = "Import JSON", style = typography.label, color = colors.muted)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Choose a FitTrack plan file from this device.",
+            style = typography.caption,
+            color = colors.muted
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        TrailPill(text = "Import JSON", selected = false, onClick = onImportJson)
+    }
+}
+
+/** The message that reports the result of an import. */
+@Composable
+internal fun PlanFeedbackCard(message: String, onDismiss: () -> Unit) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+    TrailCard {
+        Text(text = message, style = typography.body, color = colors.ink)
+        Spacer(modifier = Modifier.height(10.dp))
+        TrailPill(text = "Dismiss", selected = false, onClick = onDismiss)
+    }
+}
+
+@Composable
 private fun InfoRow(label: String, value: String) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
@@ -220,16 +379,6 @@ private fun InfoRow(label: String, value: String) {
         Text(text = label, style = typography.label, color = colors.muted)
         Text(text = value, style = typography.label, color = colors.inkSoft)
     }
-}
-
-private fun weekdayName(dayOfWeek: Int): String = when (dayOfWeek) {
-    1 -> "Monday"
-    2 -> "Tuesday"
-    3 -> "Wednesday"
-    4 -> "Thursday"
-    5 -> "Friday"
-    6 -> "Saturday"
-    else -> "Sunday"
 }
 
 private fun trackingStartLabel(trackingStartedAt: Long?): String {

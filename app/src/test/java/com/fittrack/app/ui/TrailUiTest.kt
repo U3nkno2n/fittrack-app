@@ -3,6 +3,9 @@ package com.fittrack.app.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,15 +17,19 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.FitTrackStateBuilder
+import com.fittrack.app.domain.PendingSubmission
+import com.fittrack.app.domain.PendingSubmissionStatus
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
+import com.fittrack.app.domain.WorkoutPlanSource
 import com.fittrack.app.domain.WorkoutPlanner
+import com.fittrack.app.ui.ActivePlanUi
+import com.fittrack.app.ui.PlanOverview
 import com.fittrack.app.ui.design.TrailBottomBar
 import com.fittrack.app.ui.design.TrailTab
 import com.fittrack.app.ui.design.TrailTheme
@@ -37,8 +44,13 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi")
 class TrailUiTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -238,7 +250,7 @@ class TrailUiTest {
         )
         composeRule.setContent {
             TrailTheme {
-                WeekScreen(state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week), onSetDayType = { _, _ -> })
+                WeekScreen(state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week))
             }
         }
 
@@ -264,7 +276,6 @@ class TrailUiTest {
             TrailTheme {
                 WeekScreen(
                     state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week),
-                    onSetDayType = { _, _ -> },
                     onSelectDay = { openedDate = it }
                 )
             }
@@ -299,7 +310,6 @@ class TrailUiTest {
                         today = today,
                         historicalDay = historicalDay
                     ),
-                    onSetDayType = { _, _ -> },
                     onClearHistoricalDate = { cleared = true }
                 )
             }
@@ -321,8 +331,7 @@ class TrailUiTest {
                     state = FitTrackUiState(setupComplete = true, goal = 10_000),
                     permissionGranted = true,
                     onRequestPermission = {},
-                    onGoalChange = { selectedGoal = it },
-                    onScheduleChange = {}
+                    onGoalChange = { selectedGoal = it }
                 )
             }
         }
@@ -332,7 +341,7 @@ class TrailUiTest {
         }
         composeRule.onNodeWithText(NumberFormat.getIntegerInstance().format(8_000)).performClick()
         composeRule.runOnIdle { assertEquals(8_000, selectedGoal) }
-        composeRule.onNodeWithText("Activity permission granted").assertIsDisplayed()
+        composeRule.onNodeWithText("Activity permission granted").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -351,7 +360,7 @@ class TrailUiTest {
             TrailTheme {
                 WeekScreen(
                     state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week),
-                    onSetDayType = { _, dayType -> selections += dayType },
+                    onSetDayType = { date, dayType -> selections += dayType },
                     onSelectDay = { openedDate = it }
                 )
             }
@@ -359,7 +368,7 @@ class TrailUiTest {
 
         val todayIndex = today.dayOfWeek.value - 1
         composeRule.onAllNodesWithText("Edit")[todayIndex].performClick()
-        composeRule.onAllNodes(hasText("Exercise") and hasClickAction())[0].performClick()
+        composeRule.onAllNodes(hasOnlyText("Exercise") and hasClickAction())[0].performClick()
         composeRule.onAllNodesWithText("Edit")[todayIndex].performClick()
         composeRule.onNodeWithText("Use saved schedule").performClick()
 
@@ -395,6 +404,97 @@ class TrailUiTest {
     }
 
     @Test
+    fun sundayStaysAFullRestDayInTheSettingsSchedule() {
+        val schedule = completeSchedule()
+        var selectedSchedule: WeeklySchedule? = null
+        composeRule.setContent {
+            TrailTheme {
+                SettingsScreen(
+                    state = FitTrackUiState(setupComplete = true, goal = 10_000, schedule = schedule),
+                    permissionGranted = true,
+                    onRequestPermission = {},
+                    onGoalChange = {},
+                    onScheduleChange = { selectedSchedule = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Sunday is always a full rest day.").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodes(hasText("Rest") and hasClickAction())[6].performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(DayType.REST, selectedSchedule?.typeFor(7))
+        }
+    }
+
+    @Test
+    fun theSettingsScreenOffersTheWorkoutPlanSection() {
+        var editorOpened = false
+        var pendingOpened = false
+        var importStarted = false
+        composeRule.setContent {
+            TrailTheme {
+                SettingsScreen(
+                    state = FitTrackUiState(
+                        setupComplete = true,
+                        goal = 10_000,
+                        plan = PlanOverview(
+                            active = ActivePlanUi(
+                                versionId = "v1",
+                                planId = "p1",
+                                name = "Progressive Bodyweight Programme",
+                                description = null,
+                                versionNumber = 1,
+                                effectiveStart = LocalDate.of(2026, 11, 25),
+                                effectiveEnd = null,
+                                durationWeeks = 8,
+                                programmeWeek = 3,
+                                workoutDayCount = 6,
+                                restDayCount = 1,
+                                exerciseCount = 24
+                            ),
+                            pending = listOf(
+                                PendingSubmission(
+                                    submissionId = "s1",
+                                    planName = "Imported plan",
+                                    description = null,
+                                    durationWeeks = 4,
+                                    source = WorkoutPlanSource.FILE_PICKER,
+                                    sourceName = "plan.json",
+                                    submittedAt = 0L,
+                                    status = PendingSubmissionStatus.VALID,
+                                    validationError = null,
+                                    plan = null
+                                )
+                            )
+                        )
+                    ),
+                    permissionGranted = true,
+                    onRequestPermission = {},
+                    onGoalChange = {},
+                    onOpenEditor = { editorOpened = true },
+                    onOpenPendingSubmissions = { pendingOpened = true },
+                    onImportJson = { importStarted = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Workout plan").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Progressive Bodyweight Programme").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("1 waiting for review").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithText("Manage plan").performScrollTo().performClick()
+        composeRule.onNodeWithText("Review").performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Import JSON")[1].performScrollTo().performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(true, editorOpened)
+            assertEquals(true, pendingOpened)
+            assertEquals(true, importStarted)
+        }
+    }
+
+    @Test
     fun settingsOffersPermissionRecoveryWhenPermissionIsMissing() {
         var permissionGranted by mutableStateOf(false)
         var permissionRequests = 0
@@ -407,16 +507,15 @@ class TrailUiTest {
                         permissionRequests += 1
                         permissionGranted = true
                     },
-                    onGoalChange = {},
-                    onScheduleChange = {}
+                    onGoalChange = {}
                 )
             }
         }
 
-        composeRule.onNodeWithText("Activity permission missing").assertIsDisplayed()
+        composeRule.onNodeWithText("Activity permission missing").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Allow activity permission").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(1, permissionRequests) }
-        composeRule.onNodeWithText("Activity permission granted").assertIsDisplayed()
+        composeRule.onNodeWithText("Activity permission granted").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -441,5 +540,18 @@ class TrailUiTest {
     private fun completeSchedule(): WeeklySchedule =
         (1..7).fold(WeeklySchedule.EMPTY) { schedule, day ->
             schedule.withType(day, DayType.EXERCISE)
+        }
+
+    /**
+     * Matches a node that shows exactly one text.
+     *
+     * The day row of the week screen is clickable and carries the texts of its children, so the
+     * plain "Exercise" of the day type would also match the row. The edit pills are the only
+     * nodes that show a single text.
+     */
+    private fun hasOnlyText(text: String): SemanticsMatcher =
+        SemanticsMatcher("shows only the text '$text'") { node ->
+            val texts = node.config.getOrNull(SemanticsProperties.Text)
+            texts?.size == 1 && texts[0].text == text
         }
 }

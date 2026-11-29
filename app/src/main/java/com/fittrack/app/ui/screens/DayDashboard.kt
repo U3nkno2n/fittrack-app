@@ -37,6 +37,7 @@ import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.ExercisePrescription
 import com.fittrack.app.domain.FitTrackDayState
 import com.fittrack.app.domain.TrackingStatus
+import com.fittrack.app.domain.WorkoutDuration
 import com.fittrack.app.domain.WorkoutExercise
 import com.fittrack.app.domain.WorkoutPlan
 import com.fittrack.app.domain.WorkoutTimeUnit
@@ -362,9 +363,18 @@ internal fun prescriptionLabel(prescription: ExercisePrescription): String = whe
     is ExercisePrescription.Repetitions -> "${prescription.sets} × ${prescription.repetitions}"
     is ExercisePrescription.Duration -> buildString {
         prescription.sets?.let { append("$it × ") }
-        append(prescription.duration.amount)
-        append(if (prescription.duration.unit == WorkoutTimeUnit.SECONDS) " s" else " min")
+        append(durationLabel(prescription.duration))
     }
+    ExercisePrescription.Unspecified -> "—"
+}
+
+internal fun durationLabel(duration: WorkoutDuration): String {
+    if (duration.unit == WorkoutTimeUnit.MINUTES) return "${duration.amount} min"
+    val seconds = duration.amount
+    if (seconds < 60) return "$seconds s"
+    val minutes = seconds / 60
+    val rest = seconds % 60
+    return if (rest == 0) "$minutes min" else "$minutes min $rest s"
 }
 
 internal fun isRecoveryDay(dayType: DayType): Boolean = dayType == DayType.REST
@@ -377,6 +387,7 @@ internal fun workoutProgressFraction(completed: Int, total: Int): Float =
 private fun ExercisePrescription.detail(): String? = when (this) {
     is ExercisePrescription.Repetitions -> detail
     is ExercisePrescription.Duration -> detail
+    ExercisePrescription.Unspecified -> null
 }
 
 internal fun dashboardTrackingLabel(day: FitTrackDayState): String = when {

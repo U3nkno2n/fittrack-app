@@ -4,8 +4,7 @@ import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.core.app.ApplicationProvider
 import com.fittrack.app.data.AppDatabase
 import com.fittrack.app.data.StepRepository
 import com.fittrack.app.data.TestEnvironment
@@ -16,8 +15,12 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,10 +29,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class HistoricalNavigationTest {
-    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val databaseName = "historical_navigation.db"
     private val settingsName = "historical_navigation.preferences_pb"
     private val today = LocalDate.of(2026, 11, 25)
@@ -39,8 +45,13 @@ class HistoricalNavigationTest {
     private lateinit var repository: StepRepository
     private lateinit var viewModelStore: ViewModelStore
 
+    private companion object {
+        const val STATE_TIMEOUT_MILLIS = 20_000L
+    }
+
     @Before
     fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
         runBlocking {
             TestEnvironment.deleteDatabase(context, databaseName)
             database = TestEnvironment.database(context, databaseName)
@@ -56,10 +67,14 @@ class HistoricalNavigationTest {
 
     @After
     fun tearDown() = runBlocking {
-        viewModelStore.clear()
-        database.close()
-        settingsHolder.release()
-        TestEnvironment.deleteDatabase(context, databaseName)
+        try {
+            viewModelStore.clear()
+            database.close()
+            settingsHolder.release()
+            TestEnvironment.deleteDatabase(context, databaseName)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -68,7 +83,7 @@ class HistoricalNavigationTest {
         repository.addSteps(historicalDate.toEpochDay(), 4_321)
         val viewModel = createViewModel()
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state ->
                 state.todayDay?.date == today && state.todayDay.steps == 8_000
             }
@@ -76,7 +91,7 @@ class HistoricalNavigationTest {
 
         viewModel.selectDate(historicalDate)
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state -> state.historicalDay?.date == historicalDate }
         }
         val state = viewModel.uiState.value
@@ -86,7 +101,7 @@ class HistoricalNavigationTest {
 
         viewModel.selectDate(historicalDate.minusDays(1))
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state ->
                 state.historicalDay?.date == historicalDate.minusDays(1)
             }
@@ -101,7 +116,7 @@ class HistoricalNavigationTest {
         settingsHolder.store.raiseLongestStreak(5)
         val viewModel = createViewModel()
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state -> state.todayDay?.date == today }
         }
         val rowsBefore = database.dailyActivityDao().observeAll().first()
@@ -109,7 +124,7 @@ class HistoricalNavigationTest {
 
         viewModel.selectDate(historicalDate)
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state -> state.historicalDay?.date == historicalDate }
         }
         assertEquals(rowsBefore, database.dailyActivityDao().observeAll().first())
@@ -122,19 +137,19 @@ class HistoricalNavigationTest {
         repository.updateSchedule(schedule())
         val viewModel = createViewModel()
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state -> state.todayDay?.date == today }
         }
         viewModel.selectDate(exerciseDate)
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state -> state.historicalDay?.date == exerciseDate }
         }
         assertTrue(viewModel.uiState.value.historicalDay?.canEditWorkout == true)
 
         viewModel.setExerciseCompleted(exerciseDate, "Push-ups", true)
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state ->
                 state.historicalDay?.exerciseCompletion?.states?.get("Push-ups") == true
             }
@@ -150,12 +165,12 @@ class HistoricalNavigationTest {
         val viewModel = createViewModel()
         val future = today.plusDays(1)
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state -> state.todayDay?.date == today }
         }
         viewModel.selectDate(future)
 
-        withTimeout(5_000) {
+        withTimeout(STATE_TIMEOUT_MILLIS) {
             viewModel.uiState.first { state -> state.historicalDay?.date == future }
         }
         assertFalse(viewModel.uiState.value.historicalDay?.canEditWorkout == true)

@@ -48,10 +48,14 @@ private val historyDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy")
 fun WeekScreen(
     state: FitTrackUiState,
     modifier: Modifier = Modifier,
-    onSetDayType: (LocalDate, DayType?) -> Unit,
+    onSetDayType: (LocalDate, DayType?) -> Unit = { _, _ -> },
     onSelectDay: (LocalDate) -> Unit = {},
     onClearHistoricalDate: () -> Unit = {},
-    onExerciseToggle: (LocalDate, String, Boolean) -> Unit = { _, _, _ -> }
+    onExerciseToggle: (LocalDate, String, Boolean) -> Unit = { _, _, _ -> },
+    showActivityChart: Boolean = false,
+    onOpenActivityChart: () -> Unit = {},
+    onCloseActivityChart: () -> Unit = {},
+    activityChart: (@Composable () -> Unit)? = null
 ) {
     var editingDate by rememberSaveable { mutableStateOf<Long?>(null) }
     val historicalDay = state.historicalDay
@@ -65,6 +69,12 @@ fun WeekScreen(
             onBack = onClearHistoricalDate,
             onExerciseToggle = onExerciseToggle
         )
+        return
+    }
+
+    if (showActivityChart && activityChart != null) {
+        BackHandler(onBack = onCloseActivityChart)
+        activityChart()
         return
     }
 
@@ -111,6 +121,14 @@ fun WeekScreen(
                 }
             )
         }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        TrailDivider()
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        ActivityChartEntry(onClick = onOpenActivityChart)
     }
 }
 
@@ -215,6 +233,35 @@ private fun WeekDayRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ActivityChartEntry(onClick: () -> Unit) {
+    val colors = TrailTheme.colors
+    val typography = TrailTheme.typography
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .semantics { contentDescription = "Open the training activity chart" },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = "Training activity", style = typography.body, color = colors.ink)
+            Text(
+                text = "See how consistently you trained",
+                style = typography.caption,
+                color = colors.muted,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Text(text = "›", style = typography.title, color = colors.muted)
     }
 }
 

@@ -3,12 +3,18 @@ package com.fittrack.app.ui
 import com.fittrack.app.domain.DayRecord
 import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
+import com.fittrack.app.domain.ExerciseActivitySummary
 import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.FitTrackDayState
+import com.fittrack.app.domain.PendingSubmission
+import com.fittrack.app.domain.PlanDayDefinition
+import com.fittrack.app.domain.PlanExerciseDefinition
+import com.fittrack.app.domain.PlanVersion
 import com.fittrack.app.domain.StatusDerivation
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.domain.WorkoutPlan
+import com.fittrack.app.domain.WorkoutPlanDefinition
 import com.fittrack.app.domain.WorkoutPlanner
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -24,6 +30,53 @@ data class WeekDayUi(
     val hasOverride: Boolean,
     val isToday: Boolean,
     val hasActivityRecord: Boolean = true
+)
+
+/** The screens that can be opened on top of the three tabs. */
+sealed interface FitTrackRoute {
+    data object Root : FitTrackRoute
+
+    data object ActivePlan : FitTrackRoute
+
+    data object PlanEditor : FitTrackRoute
+
+    data object PendingSubmissions : FitTrackRoute
+
+    data class SubmissionReview(val submissionId: String) : FitTrackRoute
+}
+
+/** The plan that is effective today. */
+data class ActivePlanUi(
+    val versionId: String,
+    val planId: String,
+    val name: String,
+    val description: String?,
+    val versionNumber: Int,
+    val effectiveStart: LocalDate,
+    val effectiveEnd: LocalDate?,
+    val durationWeeks: Int,
+    val programmeWeek: Int?,
+    val workoutDayCount: Int,
+    val restDayCount: Int,
+    val exerciseCount: Int
+)
+
+/** The workout plan section of the settings screen. */
+data class PlanOverview(
+    val active: ActivePlanUi? = null,
+    val activeDefinition: WorkoutPlanDefinition? = null,
+    val upcoming: ActivePlanUi? = null,
+    val pending: List<PendingSubmission> = emptyList(),
+    val hasStoredPlan: Boolean = false
+)
+
+/** The draft of the in-app editor. */
+data class WorkoutPlanEditorState(
+    val definition: WorkoutPlanDefinition,
+    val basePlanId: String?,
+    val effectiveStart: LocalDate,
+    val errors: List<String> = emptyList(),
+    val saving: Boolean = false
 )
 
 data class FitTrackUiState(
@@ -46,7 +99,9 @@ data class FitTrackUiState(
     val exerciseCompletion: ExerciseCompletion = ExerciseCompletion.EMPTY,
     val canEditWorkout: Boolean = true,
     val todayDay: FitTrackDayState? = null,
-    val historicalDay: FitTrackDayState? = null
+    val historicalDay: FitTrackDayState? = null,
+    val plan: PlanOverview = PlanOverview(),
+    val activity: ExerciseActivitySummary? = null
 )
 
 internal fun FitTrackUiState.todayDayState(): FitTrackDayState = todayDay ?: FitTrackDayState(
@@ -76,7 +131,9 @@ object WeekPlan {
         schedule: WeeklySchedule,
         historyStart: LocalDate?,
         records: List<DayRecord>,
-        exerciseTrackingStart: LocalDate? = null
+        exerciseTrackingStart: LocalDate? = null,
+        planResolver: com.fittrack.app.domain.DayPlanResolver =
+            com.fittrack.app.domain.LegacyDayPlanResolver(schedule)
     ): List<WeekDayUi> {
         val byDate = records.associateBy { it.date }
         return daysOfWeek(today).map { date ->
@@ -89,6 +146,7 @@ object WeekPlan {
                 exerciseCompletion = record?.exerciseCompletion ?: ExerciseCompletion.EMPTY,
                 hasActivityRecord = record?.hasActivityRecord ?: false
             )
+            val plan = planResolver.resolve(date, record?.dayTypeOverride)
             WeekDayUi(
                 date = date,
                 dayOfWeek = date.dayOfWeek,
@@ -102,13 +160,11 @@ object WeekPlan {
                         today = today,
                         historyStart = historyStart,
                         schedule = schedule,
-                        exerciseTrackingStart = exerciseTrackingStart
+                        exerciseTrackingStart = exerciseTrackingStart,
+                        planResolver = planResolver
                     )
                 },
-                dayType = WorkoutPlanner.forDate(
-                    date,
-                    schedule.effectiveType(date, record?.dayTypeOverride)
-                ).dayType,
+                dayType = plan.dayType,
                 trackingStatus = record?.trackingStatus,
                 hasOverride = record?.dayTypeOverride != null,
                 isToday = date == today,
@@ -117,3 +173,11 @@ object WeekPlan {
         }
     }
 }
+
+/** The days of a plan definition, ordered from Monday to Sunday. */
+internal fun WorkoutPlanDefinition.orderedDays(): List<PlanDayDefinition> =
+    days.sortedBy { it.dayOfWeek }
+
+/** The exercises of a plan day in their planned order. */
+internal fun PlanDayDefinition.orderedExercises(): List<PlanExerciseDefinition> =
+    exercises.sortedBy { it.position }
