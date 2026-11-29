@@ -33,7 +33,8 @@ object TestEnvironment {
                 FitTrackMigrations.MIGRATION_1_2,
                 FitTrackMigrations.MIGRATION_2_3,
                 FitTrackMigrations.MIGRATION_3_4,
-                FitTrackMigrations.MIGRATION_4_5
+                FitTrackMigrations.MIGRATION_4_5,
+                FitTrackMigrations.MIGRATION_5_6
             )
             .build()
         database.openHelper.writableDatabase

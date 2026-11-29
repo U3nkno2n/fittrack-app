@@ -7,7 +7,7 @@ import com.fittrack.app.domain.DayStatus
 import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseTarget
 import com.fittrack.app.domain.PendingSubmission
-import com.fittrack.app.domain.PendingSubmissionStatus
+import com.fittrack.app.domain.SubmissionStatus
 import com.fittrack.app.domain.PlanDay
 import com.fittrack.app.domain.PlanDayDefinition
 import com.fittrack.app.domain.PlanExercise
@@ -89,7 +89,7 @@ class FitTrackStateComposerTest {
             source = WorkoutPlanSource.FILE_PICKER,
             sourceName = "upper.json",
             submittedAt = 0L,
-            status = PendingSubmissionStatus.VALID,
+            status = SubmissionStatus.PENDING_VALID,
             validationError = null,
             plan = sampleDefinition()
         )
@@ -111,7 +111,7 @@ class FitTrackStateComposerTest {
             source = WorkoutPlanSource.SHARE,
             sourceName = null,
             submittedAt = 0L,
-            status = PendingSubmissionStatus.INVALID,
+            status = SubmissionStatus.PENDING_INVALID,
             validationError = "plan.days: a plan object is required.",
             plan = null
         )

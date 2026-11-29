@@ -23,7 +23,7 @@ import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseCompletion
 import com.fittrack.app.domain.FitTrackStateBuilder
 import com.fittrack.app.domain.PendingSubmission
-import com.fittrack.app.domain.PendingSubmissionStatus
+import com.fittrack.app.domain.SubmissionStatus
 import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.domain.WorkoutPlanSource
@@ -419,7 +419,9 @@ class TrailUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Sunday is always a full rest day.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "The built-in programme rests on Sunday. A custom workout plan can prescribe Sunday exercises."
+        ).performScrollTo().assertIsDisplayed()
         composeRule.onAllNodes(hasText("Rest") and hasClickAction())[6].performClick()
 
         composeRule.runOnIdle {
@@ -462,7 +464,7 @@ class TrailUiTest {
                                     source = WorkoutPlanSource.FILE_PICKER,
                                     sourceName = "plan.json",
                                     submittedAt = 0L,
-                                    status = PendingSubmissionStatus.VALID,
+                                    status = SubmissionStatus.PENDING_VALID,
                                     validationError = null,
                                     plan = null
                                 )

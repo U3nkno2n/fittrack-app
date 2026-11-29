@@ -113,7 +113,7 @@ class WorkoutPlanApprovalTest {
             source = WorkoutPlanSource.FILE_PICKER,
             sourceName = "plan.json",
             submittedAt = 0L,
-            status = PendingSubmissionStatus.VALID,
+            status = SubmissionStatus.PENDING_VALID,
             validationError = null,
             plan = plan
         )
@@ -127,7 +127,7 @@ class WorkoutPlanApprovalTest {
             source = WorkoutPlanSource.SHARE,
             sourceName = null,
             submittedAt = 0L,
-            status = PendingSubmissionStatus.INVALID,
+            status = SubmissionStatus.PENDING_INVALID,
             validationError = validationError,
             plan = null
         )

@@ -13,7 +13,7 @@ import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.ExerciseActivitySummary
 import com.fittrack.app.domain.ExerciseTarget
 import com.fittrack.app.domain.PendingSubmission
-import com.fittrack.app.domain.PendingSubmissionStatus
+import com.fittrack.app.domain.SubmissionStatus
 import com.fittrack.app.domain.PlanDayDefinition
 import com.fittrack.app.domain.PlanExerciseDefinition
 import com.fittrack.app.domain.WorkoutPlanDefinition
@@ -158,7 +158,27 @@ class WorkoutPlanUiTest {
         }
 
         composeRule.onNodeWithText("Invalid").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("The file did not pass validation.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("This file did not pass validation, so it can never become a plan.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("plan.days: a plan object is required.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun anInvalidSubmissionIsRemovedFromThePendingList() {
+        var dismissed: String? = null
+        composeRule.setContent {
+            TrailTheme {
+                PendingSubmissionsScreen(
+                    submissions = listOf(invalidSubmission()),
+                    onDismiss = { dismissed = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Remove").performScrollTo().performClick()
+
+        composeRule.runOnIdle { assertEquals("submission-2", dismissed) }
     }
 
     @Test
@@ -195,28 +215,45 @@ class WorkoutPlanUiTest {
     }
 
     @Test
-    fun theReviewScreenRejectsAnInvalidSubmissionWithoutApprovingIt() {
+    fun theReviewScreenRemovesAnInvalidSubmissionWithoutApprovingIt() {
         var approved = false
-        var rejected = false
+        var dismissed = false
         composeRule.setContent {
             TrailTheme {
                 SubmissionReviewScreen(
                     submission = invalidSubmission(),
                     today = today,
                     onApprove = { approved = true },
-                    onReject = { rejected = true }
+                    onDismiss = { dismissed = true }
                 )
             }
         }
 
         composeRule.onNodeWithText("Invalid submission").assertIsDisplayed()
         composeRule.onNodeWithText("Validation errors").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Reject").performScrollTo().performClick()
+        composeRule.onNodeWithText("Remove").performScrollTo().performClick()
 
         composeRule.runOnIdle {
-            assertEquals(true, rejected)
+            assertEquals(true, dismissed)
             assertEquals(false, approved)
         }
+    }
+
+    @Test
+    fun theSaveButtonIsDisabledWhileThePlanIsSaved() {
+        composeRule.setContent {
+            TrailTheme {
+                WorkoutPlanEditorScreen(
+                    definition = sampleDefinition(),
+                    effectiveStart = today,
+                    today = today,
+                    saving = true,
+                    onSave = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Saving…").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
@@ -264,6 +301,37 @@ class WorkoutPlanUiTest {
     }
 
     @Test
+    fun theActivePlanScreenExportsTheActivePlan() {
+        var exported = false
+        composeRule.setContent {
+            TrailTheme {
+                ActivePlanScreen(
+                    active = ActivePlanUi(
+                        versionId = "v1",
+                        planId = "p1",
+                        name = "Upper Body Strength",
+                        description = null,
+                        versionNumber = 1,
+                        effectiveStart = today,
+                        effectiveEnd = null,
+                        durationWeeks = 4,
+                        programmeWeek = 2,
+                        workoutDayCount = 1,
+                        restDayCount = 1,
+                        exerciseCount = 1
+                    ),
+                    definition = sampleDefinition(),
+                    onExport = { exported = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Export JSON").performScrollTo().performClick()
+
+        composeRule.runOnIdle { assertEquals(true, exported) }
+    }
+
+    @Test
     fun theActivityScreenShowsTheEmptyStateOfAnEmptyHistory() {
         composeRule.setContent {
             TrailTheme {
@@ -274,6 +342,7 @@ class WorkoutPlanUiTest {
         composeRule.onNodeWithText("Training activity").assertIsDisplayed()
         composeRule.onNodeWithText("0%").assertIsDisplayed()
         composeRule.onNodeWithText("0 workouts").assertIsDisplayed()
+        composeRule.onNodeWithText("No training activity in this period yet.").assertIsDisplayed()
     }
 
     @Test
@@ -346,7 +415,7 @@ class WorkoutPlanUiTest {
         source = WorkoutPlanSource.FILE_PICKER,
         sourceName = "upper-body.json",
         submittedAt = 1_763_944_000_000L,
-        status = PendingSubmissionStatus.VALID,
+        status = SubmissionStatus.PENDING_VALID,
         validationError = null,
         plan = sampleDefinition()
     )
@@ -359,7 +428,7 @@ class WorkoutPlanUiTest {
         source = WorkoutPlanSource.SHARE,
         sourceName = "broken.json",
         submittedAt = 1_763_944_000_000L,
-        status = PendingSubmissionStatus.INVALID,
+        status = SubmissionStatus.PENDING_INVALID,
         validationError = "plan.days: a plan object is required.",
         plan = null
     )
