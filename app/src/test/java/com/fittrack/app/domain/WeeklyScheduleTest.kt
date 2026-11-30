@@ -48,19 +48,19 @@ class WeeklyScheduleTest {
     }
 
     @Test
-    fun sundayIsAlwaysAFullRestDay() {
+    fun noWeekdayOfTheScheduleIsForcedToARestDay() {
         val schedule = WeeklySchedule.EMPTY.withType(7, DayType.EXERCISE)
 
-        assertEquals(DayType.REST, schedule.typeFor(7))
-        assertEquals(DayType.REST, schedule.effectiveType(LocalDate.of(2026, 11, 22)))
-        assertEquals(DayType.REST, schedule.byDayOfWeek.getValue(7))
+        assertEquals(DayType.EXERCISE, schedule.typeFor(7))
+        assertEquals(DayType.EXERCISE, schedule.effectiveType(LocalDate.of(2026, 11, 22)))
+        assertEquals(DayType.EXERCISE, schedule.byDayOfWeek.getValue(7))
     }
 
     @Test
-    fun aScheduleStoredBeforeSundayWasFixedStillReadsSundayAsRest() {
+    fun aScheduleStoredBeforeTheRuleReadsTheStoredWeekday() {
         val stored = WeeklySchedule.fromMap((1..7).associateWith { DayType.EXERCISE })
 
-        assertEquals(DayType.REST, stored.typeFor(7))
+        assertEquals(DayType.EXERCISE, stored.typeFor(7))
     }
 
     @Test

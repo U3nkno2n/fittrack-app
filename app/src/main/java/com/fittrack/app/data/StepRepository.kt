@@ -144,15 +144,21 @@ class StepRepository(
         }
     }
 
+    /**
+     * Stores the character of one date.
+     *
+     * The override belongs to the legacy programme and only decides the dates that no imported
+     * plan covers. It is stored exactly as it was chosen, so no weekday is turned into a rest
+     * day by a rule that lives outside of the plan data.
+     */
     suspend fun setDayTypeOverride(date: LocalDate, dayType: DayType?) {
-        val normalized = dayType?.let { WeeklySchedule.normalizedType(date.dayOfWeek.value, it) }
         database.withTransaction {
             val current = dailyDao.getByDay(date.toEpochDay())
                 ?: DailyActivityEntity(dateEpochDay = date.toEpochDay())
             dailyDao.upsert(
                 current.copy(
-                    dayTypeOverride = normalized?.name,
-                    classificationEdited = normalized != null,
+                    dayTypeOverride = dayType?.name,
+                    classificationEdited = dayType != null,
                     updatedAt = System.currentTimeMillis()
                 )
             )

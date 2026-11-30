@@ -285,8 +285,12 @@ class WorkoutPlanResolutionTest {
         assertEquals("New routine", resolver.resolve(today, null).focus)
     }
 
+    /**
+     * The plan is the only authority of a date that it covers, so a stored day override cannot
+     * change what the plan prescribes.
+     */
     @Test
-    fun aDayTypeOverrideWinsOverThePlan() {
+    fun aDayTypeOverrideDoesNotChangeThePlan() {
         val resolver = WorkoutPlanResolver(
             catalogue = catalogue(
                 versions = listOf(version("v1", effectiveStart = firstStart)),
@@ -300,6 +304,25 @@ class WorkoutPlanResolutionTest {
         )
 
         val plan = resolver.resolve(firstStart, DayType.REST)
+        assertEquals(DayType.EXERCISE, plan.dayType)
+        assertEquals(1, plan.exercises.size)
+    }
+
+    /**
+     * A date that no plan version covers still belongs to the legacy programme, so the stored
+     * day override decides it there.
+     */
+    @Test
+    fun aDayTypeOverrideDecidesALegacyDate() {
+        val resolver = WorkoutPlanResolver(
+            catalogue = catalogue(
+                versions = listOf(version("v1", effectiveStart = firstStart)),
+                days = listOf(day("v1", 1))
+            ),
+            today = today
+        )
+
+        val plan = resolver.resolve(LocalDate.of(2026, 11, 2), DayType.REST)
         assertEquals(DayType.REST, plan.dayType)
         assertTrue(plan.exercises.isEmpty())
     }

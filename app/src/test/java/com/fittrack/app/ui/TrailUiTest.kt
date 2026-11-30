@@ -201,41 +201,50 @@ class TrailUiTest {
     }
 
     @Test
-    fun setupRequiresPermissionAndEveryChoiceBeforeSaving() {
+    fun setupRequiresPermissionAndAGoalBeforeSaving() {
         var permissionGranted by mutableStateOf(false)
         var permissionRequested = false
         var savedGoal: Int? = null
         composeRule.setContent {
             TrailTheme {
                 SetupScreen(
-                    schedule = WeeklySchedule.EMPTY,
                     permissionGranted = permissionGranted,
                     onRequestPermission = {
                         permissionRequested = true
                         permissionGranted = true
                     },
-                    onSave = { goal, _ -> savedGoal = goal }
+                    onSave = { goal -> savedGoal = goal }
                 )
             }
         }
 
-        composeRule.onNodeWithText("Schedule selected for 0 of 7 days").assertIsDisplayed()
         composeRule.onNodeWithText("Save and start tracking").assertIsNotEnabled()
         composeRule.onNodeWithText("Allow activity permission").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(true, permissionRequested) }
 
-        composeRule.onNodeWithText(NumberFormat.getIntegerInstance().format(10_000)).performClick()
         composeRule.onNodeWithText("Save and start tracking").assertIsNotEnabled()
 
-        repeat(6) { index ->
-            composeRule.onAllNodesWithText("Exercise")[index].performScrollTo().performClick()
-        }
-        composeRule.onAllNodesWithText("Rest")[6].performScrollTo().performClick()
-        composeRule.onNodeWithText("Schedule selected for 7 of 7 days").assertIsDisplayed()
+        composeRule.onNodeWithText(NumberFormat.getIntegerInstance().format(8_000)).performClick()
         composeRule.onNodeWithText("Save and start tracking").assertIsEnabled()
 
         composeRule.onNodeWithText("Save and start tracking").performClick()
-        composeRule.runOnIdle { assertEquals(10_000, savedGoal) }
+        composeRule.runOnIdle { assertEquals(8_000, savedGoal) }
+    }
+
+    @Test
+    fun theSetupScreenDoesNotAskForAManualWeeklySchedule() {
+        composeRule.setContent {
+            TrailTheme {
+                SetupScreen(
+                    permissionGranted = true,
+                    onRequestPermission = {},
+                    onSave = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Weekly schedule").assertDoesNotExist()
+        composeRule.onNodeWithText("Schedule selected for 0 of 7 days").assertDoesNotExist()
     }
 
     @Test

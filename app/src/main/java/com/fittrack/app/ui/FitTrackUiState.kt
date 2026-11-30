@@ -26,6 +26,8 @@ data class WeekDayUi(
     val steps: Int,
     val status: DayStatus,
     val dayType: DayType,
+    /** The workout that the plan prescribed for this date, for example 'Push / Core'. */
+    val focus: String = "",
     val trackingStatus: TrackingStatus?,
     val hasOverride: Boolean,
     val isToday: Boolean,
@@ -58,7 +60,9 @@ data class ActivePlanUi(
     val programmeWeek: Int?,
     val workoutDayCount: Int,
     val restDayCount: Int,
-    val exerciseCount: Int
+    val exerciseCount: Int,
+    /** The weekdays that this version does not define. Only a version of an older build has them. */
+    val missingWeekdays: List<String> = emptyList()
 )
 
 /** The workout plan section of the settings screen. */
@@ -167,6 +171,7 @@ object WeekPlan {
                     )
                 },
                 dayType = plan.dayType,
+                focus = plan.focus,
                 trackingStatus = record?.trackingStatus,
                 hasOverride = record?.dayTypeOverride != null,
                 isToday = date == today,

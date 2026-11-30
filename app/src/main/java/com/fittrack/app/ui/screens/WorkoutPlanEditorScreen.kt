@@ -215,7 +215,8 @@ private fun MissingDayRow(label: String, onAdd: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = label, style = typography.title, color = colors.ink)
                 Text(
-                    text = "Not part of this plan, so it is a rest day.",
+                    text = "This weekday is missing from the plan and has to be added before the " +
+                        "plan can be saved.",
                     style = typography.caption,
                     color = colors.muted
                 )
@@ -236,22 +237,11 @@ private fun PlanDayEditor(
     var expandedExercise by remember(day.dayOfWeek) { mutableStateOf<String?>(null) }
 
     TrailCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = weekdayLabel(day.dayOfWeek),
-                style = typography.title,
-                color = colors.ink,
-                modifier = Modifier.weight(1f)
-            )
-            TrailPill(
-                text = "Remove",
-                selected = false,
-                onClick = { onChange { current -> WorkoutPlanEditor.removeDay(current, day.dayOfWeek) } }
-            )
-        }
+        Text(
+            text = weekdayLabel(day.dayOfWeek),
+            style = typography.title,
+            color = colors.ink
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 

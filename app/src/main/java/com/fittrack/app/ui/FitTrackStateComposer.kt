@@ -16,6 +16,7 @@ import com.fittrack.app.domain.TrackingStatus
 import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.domain.WorkoutPlanCatalogue
 import com.fittrack.app.domain.WorkoutPlanResolver
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 /**
@@ -138,7 +139,10 @@ internal object FitTrackStateComposer {
             programmeWeek = resolver.programmeWeek(version, today),
             workoutDayCount = definition.workoutDays.size,
             restDayCount = definition.restDays.size,
-            exerciseCount = definition.exerciseCount
+            exerciseCount = definition.exerciseCount,
+            missingWeekdays = resolver.missingWeekdays(version).map { dayOfWeek ->
+                DayOfWeek.of(dayOfWeek).name.lowercase().replaceFirstChar { it.uppercase() }
+            }
         )
     }
 

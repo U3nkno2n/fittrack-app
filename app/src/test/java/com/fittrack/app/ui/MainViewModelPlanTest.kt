@@ -302,13 +302,14 @@ class MainViewModelPlanTest {
                         position = 0
                     )
                 )
-            ),
+            )
+        ) + (2..7).map { day ->
             PlanDayDefinition(
-                dayOfWeek = 7,
-                name = "Rest",
+                dayOfWeek = day,
+                name = if (day == 7) "Rest" else "Recovery",
                 type = DayType.REST,
                 exercises = emptyList()
             )
-        )
+        }
     )
 }

@@ -186,6 +186,20 @@ fun BodyweightWorkoutSchedule.asDefinition(): WorkoutPlanDefinition {
     )
 }
 
+/**
+ * The weekly schedule of the built-in programme.
+ *
+ * It describes every weekday exactly as the programme data does, so the built-in programme is
+ * the default plan of a new installation and its rest days are the rest days of the programme
+ * itself and not a rule that lives outside of it.
+ */
+fun BodyweightWorkoutSchedule.asSchedule(): WeeklySchedule =
+    DayOfWeek.entries.fold(WeeklySchedule.EMPTY) { schedule, day ->
+        val workout = BodyweightWorkoutSchedule.forDay(day)
+        val type = if (workout.kind == WorkoutDayKind.RECOVERY) DayType.REST else DayType.EXERCISE
+        schedule.withType(day.value, type)
+    }
+
 /** The detail of a prescription, for example 'Per side'. */
 private fun ExercisePrescription.prescriptionDetail(): String? = when (this) {
     is ExercisePrescription.Repetitions -> detail

@@ -1,10 +1,15 @@
 package com.fittrack.app.domain
 
+import java.time.DayOfWeek
+
 /**
  * The edits that the in-app workout editor can perform.
  *
  * Every edit returns a new definition, so the editor never mutates a stored plan. A plan is only
  * ever changed by saving a new version with an effective date.
+ *
+ * A plan always describes all seven weekdays. A weekday is a workout day or a rest day, it is
+ * never missing, because a missing weekday would have to be guessed when the plan is used.
  */
 object WorkoutPlanEditor {
 
@@ -113,10 +118,6 @@ object WorkoutPlanEditor {
         )
         return definition.copy(days = (definition.days + day).sortedBy { it.dayOfWeek })
     }
-
-    /** Removes a weekday from the plan. A weekday that is not part of the plan is a rest day. */
-    fun removeDay(definition: WorkoutPlanDefinition, dayOfWeek: Int): WorkoutPlanDefinition =
-        definition.copy(days = definition.days.filterNot { it.dayOfWeek == dayOfWeek })
 
     fun setProgrammeDuration(definition: WorkoutPlanDefinition, weeks: Int): WorkoutPlanDefinition =
         definition.copy(durationWeeks = weeks.coerceIn(1, WorkoutPlanJson.MAX_DURATION_WEEKS))
@@ -272,6 +273,13 @@ object WorkoutPlanEditor {
         }
         if (workoutDays == 0) {
             errors.add("A plan needs at least one workout day.")
+        }
+        val missingDays = DayOfWeek.entries.filterNot { it.value in seenDays }
+        if (missingDays.isNotEmpty()) {
+            errors.add(
+                "The plan has to define all seven weekdays. " +
+                    "Missing: ${missingDays.joinToString(", ") { weekdayName(it.value) }}."
+            )
         }
         if (exercises > WorkoutPlanRules.MAX_TOTAL_EXERCISES) {
             errors.add("A plan may hold at most ${WorkoutPlanRules.MAX_TOTAL_EXERCISES} exercises.")

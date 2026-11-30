@@ -102,14 +102,23 @@ class WorkoutPlanSundayTest {
         assertTrue(plan.exercises.isEmpty())
     }
 
+    /**
+     * A version that was stored before the rule that every plan defines all seven weekdays
+     * keeps the rest day that it always had. The app reports the missing weekday instead of
+     * hiding it, and a plan that is imported or saved from now on can never be incomplete.
+     */
     @Test
-    fun aWeekdayThatTheCustomPlanDoesNotDefineStaysARestDay() {
+    fun aWeekdayThatALegacyVersionDoesNotDefineStaysARestDay() {
         val resolver = resolverWith(day(DayType.EXERCISE, exercises = listOf(exercise())))
 
         val plan = resolver.resolve(LocalDate.of(2026, 11, 28), null)
 
         assertEquals(DayType.REST, plan.dayType)
         assertTrue(plan.exercises.isEmpty())
+        assertEquals(
+            listOf(1, 2, 3, 4, 5, 6),
+            resolver.missingWeekdays(version())
+        )
     }
 
     @Test
@@ -130,12 +139,12 @@ class WorkoutPlanSundayTest {
     }
 
     @Test
-    fun theLegacyScheduleStillStoresSundayAsARestDay() {
+    fun theLegacyScheduleKeepsTheWeekdayThatWasStored() {
         val schedule = WeeklySchedule.EMPTY
             .withType(7, DayType.EXERCISE)
             .withType(1, DayType.EXERCISE)
 
-        assertEquals(DayType.REST, schedule.typeFor(7))
+        assertEquals(DayType.EXERCISE, schedule.typeFor(7))
         assertEquals(DayType.EXERCISE, schedule.typeFor(1))
     }
 }

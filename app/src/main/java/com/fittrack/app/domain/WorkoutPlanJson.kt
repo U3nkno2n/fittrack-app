@@ -14,9 +14,12 @@ sealed interface WorkoutPlanParseResult {
  * The FitTrack workout plan format.
  *
  * A document is only accepted when the format identifier and the schema version match, every
- * required field is present, every value has the expected type and the programme is internally
- * consistent. Unknown members are rejected instead of being dropped, so an imported file can
- * never lose data silently.
+ * required field is present, every value has the expected type, every one of the seven weekdays
+ * is defined and the programme is internally consistent. Unknown members are rejected instead of
+ * being dropped, so an imported file can never lose data silently.
+ *
+ * A weekday that the document does not define is an error and not a rest day, so an incomplete
+ * schedule can never be imported and never hides a missing training day.
  *
  * The `order` of an exercise is one based in the document, while the position inside a plan is
  * zero based, so the document and the plan use the numbering that each of them expects.
@@ -245,6 +248,15 @@ object WorkoutPlanJson {
         }
         if (days.isNotEmpty() && days.none { it.type == DayType.EXERCISE }) {
             errors.add("plan.days: a plan needs at least one EXERCISE day.")
+        }
+        val missingWeekdays = DayOfWeek.entries.filterNot { day ->
+            days.any { it.dayOfWeek == day.value }
+        }
+        if (missingWeekdays.isNotEmpty()) {
+            errors.add(
+                "plan.days: the plan has to define all seven weekdays. " +
+                    "Missing: ${missingWeekdays.joinToString(", ") { weekdayLabel(it) }}."
+            )
         }
 
         if (errors.hasErrors()) return errors.toResult()
@@ -612,6 +624,10 @@ object WorkoutPlanJson {
 
     fun dayOfWeekName(dayOfWeek: Int): String =
         DayOfWeek.of(dayOfWeek).name.uppercase()
+
+    /** A readable weekday name for a validation message. */
+    private fun weekdayLabel(day: DayOfWeek): String =
+        day.name.lowercase().replaceFirstChar { it.uppercase() }
 
     private fun quote(value: String): String = buildString {
         append('"')

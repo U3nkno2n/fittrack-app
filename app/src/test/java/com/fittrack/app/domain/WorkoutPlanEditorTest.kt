@@ -3,7 +3,6 @@ package com.fittrack.app.domain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,14 +30,15 @@ class WorkoutPlanEditorTest {
                         position = 1
                     )
                 )
-            ),
+            )
+        ) + (2..7).map { day ->
             PlanDayDefinition(
-                dayOfWeek = 7,
-                name = "Rest",
+                dayOfWeek = day,
+                name = if (day == 7) "Rest" else "Recovery",
                 type = DayType.REST,
                 exercises = emptyList()
             )
-        )
+        }
     )
 
     @Test
@@ -119,19 +119,19 @@ class WorkoutPlanEditorTest {
     }
 
     @Test
-    fun aDayCanBeAddedAndRemoved() {
-        val added = WorkoutPlanEditor.addDay(plan, 3)
-        assertNotNull(added.dayFor(3))
-        assertEquals(listOf(1, 3, 7), added.days.map { it.dayOfWeek })
+    fun aDayCanBeAdded() {
+        val incomplete = plan.copy(days = plan.days.filterNot { it.dayOfWeek == 3 })
 
-        val removed = WorkoutPlanEditor.removeDay(added, 3)
-        assertNull(removed.dayFor(3))
+        val added = WorkoutPlanEditor.addDay(incomplete, 3)
+
+        assertNotNull(added.dayFor(3))
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), added.days.map { it.dayOfWeek })
     }
 
     @Test
     fun addingTheSameDayTwiceChangesNothing() {
         val added = WorkoutPlanEditor.addDay(plan, 1)
-        assertEquals(2, added.days.size)
+        assertEquals(7, added.days.size)
     }
 
     @Test
@@ -170,6 +170,15 @@ class WorkoutPlanEditorTest {
     @Test
     fun aValidPlanHasNoValidationErrors() {
         assertTrue(WorkoutPlanEditor.validate(plan).isEmpty())
+    }
+
+    @Test
+    fun aPlanWithoutEveryWeekdayIsRejected() {
+        val incomplete = plan.copy(days = plan.days.filterNot { it.dayOfWeek == 3 })
+
+        val errors = WorkoutPlanEditor.validate(incomplete)
+
+        assertTrue(errors.any { it.contains("all seven weekdays") && it.contains("Wednesday") })
     }
 
     @Test

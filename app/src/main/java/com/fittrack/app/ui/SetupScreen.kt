@@ -18,35 +18,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.GoalChoices
-import com.fittrack.app.domain.ScheduleSelection
-import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.ui.design.TrailPrimaryButton
 import com.fittrack.app.ui.design.TrailPill
 import com.fittrack.app.ui.design.TrailSpace
 import com.fittrack.app.ui.design.TrailTheme
-import java.time.DayOfWeek
 import java.text.NumberFormat
 
+/**
+ * The first screen of a new installation.
+ *
+ * It asks for the daily step goal and for the permission of the step counter. The training days
+ * are not asked for, because the workout plan is the only authority of the schedule: the
+ * built-in programme is used until a plan of the user is imported and approved.
+ */
 @Composable
 fun SetupScreen(
-    schedule: WeeklySchedule,
     permissionGranted: Boolean,
     onRequestPermission: () -> Unit,
-    onSave: (goal: Int, schedule: WeeklySchedule) -> Unit
+    onSave: (goal: Int) -> Unit
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
     var selectedGoal by remember { mutableStateOf<Int?>(null) }
-    var selection by remember(schedule) { mutableStateOf(ScheduleSelection(schedule.byDayOfWeek)) }
 
     Column(
         modifier = Modifier
@@ -64,7 +62,8 @@ fun SetupScreen(
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            text = "Choose your daily step goal and the Exercise or Rest character of each weekday.",
+            text = "Choose your daily step goal. The built-in programme decides which days are " +
+                "workout days until you import a plan of your own.",
             style = typography.body,
             color = colors.muted,
             modifier = Modifier.padding(top = 6.dp)
@@ -101,68 +100,6 @@ fun SetupScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(22.dp))
-
-        Text(text = "Weekly schedule", style = typography.body, color = colors.ink)
-        Text(
-            text = "Every weekday needs an explicit choice. Rest days never lower or waive the daily goal.",
-            style = typography.caption,
-            color = colors.muted,
-            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-        )
-
-        (1..7).forEach { dayOfWeek ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = setupWeekdayName(dayOfWeek),
-                    style = typography.body,
-                    color = colors.inkSoft,
-                    modifier = Modifier.weight(1f)
-                )
-                if (dayOfWeek == DayOfWeek.SUNDAY.value) {
-                    TrailPill(
-                        text = "Rest",
-                        selected = selection.selections[dayOfWeek] == DayType.REST,
-                        onClick = { selection = selection.select(dayOfWeek, DayType.REST) }
-                    )
-                } else {
-                    TrailPill(
-                        text = "Exercise",
-                        selected = selection.selections[dayOfWeek] == DayType.EXERCISE,
-                        onClick = { selection = selection.select(dayOfWeek, DayType.EXERCISE) },
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                    TrailPill(
-                        text = "Rest",
-                        selected = selection.selections[dayOfWeek] == DayType.REST,
-                        onClick = { selection = selection.select(dayOfWeek, DayType.REST) }
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "The built-in programme rests on Sunday.",
-            style = typography.caption,
-            color = colors.muted
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Schedule selected for ${selection.selectedDays} of 7 days",
-            style = typography.caption,
-            color = colors.muted,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        )
-
         if (!permissionGranted) {
             Spacer(modifier = Modifier.height(20.dp))
             Text(
@@ -180,22 +117,12 @@ fun SetupScreen(
             text = "Save and start tracking",
             onClick = {
                 val goal = selectedGoal
-                if (goal != null && selection.allDaysSelected) {
-                    onSave(goal, selection.toSchedule())
+                if (goal != null) {
+                    onSave(goal)
                 }
             },
-            enabled = permissionGranted && selectedGoal != null && selection.allDaysSelected,
+            enabled = permissionGranted && selectedGoal != null,
             modifier = Modifier.fillMaxWidth()
         )
     }
-}
-
-private fun setupWeekdayName(dayOfWeek: Int): String = when (dayOfWeek) {
-    1 -> "Monday"
-    2 -> "Tuesday"
-    3 -> "Wednesday"
-    4 -> "Thursday"
-    5 -> "Friday"
-    6 -> "Saturday"
-    else -> "Sunday"
 }

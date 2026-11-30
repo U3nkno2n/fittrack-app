@@ -14,6 +14,12 @@ import org.junit.Test
  */
 class WorkoutPlanEditorAgreementTest {
 
+    /**
+     * A plan that describes every weekday.
+     *
+     * The days of the test are the interesting ones, every other weekday is a rest day, so the
+     * plan is complete and only the tested rule can make it invalid.
+     */
     private fun definition(
         name: String = "Test plan",
         durationWeeks: Int = 4,
@@ -22,7 +28,16 @@ class WorkoutPlanEditorAgreementTest {
         name = name,
         description = "A plan for the test.",
         durationWeeks = durationWeeks,
-        days = days
+        days = days + (1..7)
+            .filter { dayOfWeek -> days.none { it.dayOfWeek == dayOfWeek } }
+            .map { dayOfWeek ->
+                PlanDayDefinition(
+                    dayOfWeek = dayOfWeek,
+                    name = "Rest",
+                    type = DayType.REST,
+                    exercises = emptyList()
+                )
+            }
     )
 
     private fun workoutDay(

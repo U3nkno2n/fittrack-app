@@ -20,7 +20,7 @@ class WorkoutPlanJsonTest {
         val plan = (result as WorkoutPlanParseResult.Valid).plan
         assertEquals("Progressive Bodyweight Programme", plan.name)
         assertEquals(8, plan.durationWeeks)
-        assertEquals(2, plan.days.size)
+        assertEquals(7, plan.days.size)
         val monday = plan.dayFor(1)!!
         assertEquals(DayType.EXERCISE, monday.type)
         assertEquals("Push and Core", monday.name)
@@ -32,6 +32,47 @@ class WorkoutPlanJsonTest {
         val plank = monday.exercises[1]
         assertEquals(40, plank.target.durationSeconds)
         assertNull(plank.target.repetitions)
+    }
+
+    @Test
+    fun rejectsAPlanThatDoesNotDefineEveryWeekday() {
+        val incomplete = VALID_PLAN.replace(
+            Regex(""",\s*\{\s*"day": "SUNDAY"[\s\S]*?\}"""),
+            ""
+        )
+
+        val result = WorkoutPlanJson.parse(incomplete)
+
+        val errors = (result as WorkoutPlanParseResult.Invalid).errors
+        assertTrue(errors.any { it.contains("all seven weekdays") && it.contains("Sunday") })
+    }
+
+    @Test
+    fun rejectsAPlanThatOnlyDescribesSunday() {
+        val result = WorkoutPlanJson.parse(
+            """
+            {
+              "format": "fittrack-workout",
+              "version": 1,
+              "plan": {
+                "name": "Sunday only",
+                "durationWeeks": 4,
+                "days": [
+                  {
+                    "day": "SUNDAY",
+                    "name": "Full Rest",
+                    "type": "REST",
+                    "exercises": []
+                  }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        val errors = (result as WorkoutPlanParseResult.Invalid).errors
+        assertTrue(errors.any { it.contains("all seven weekdays") })
+        assertTrue(errors.any { it.contains("Monday") })
     }
 
     @Test
@@ -468,14 +509,15 @@ class WorkoutPlanJsonTest {
                             position = 1
                         )
                     )
-                ),
+                )
+            ) + (2..7).map { day ->
                 PlanDayDefinition(
-                    dayOfWeek = 7,
+                    dayOfWeek = day,
                     name = "Rest",
                     type = DayType.REST,
                     exercises = emptyList()
                 )
-            )
+            }
         )
 
         val reread = WorkoutPlanJson.parse(WorkoutPlanJson.canonicalJson(original))
@@ -571,6 +613,54 @@ class WorkoutPlanJsonTest {
                         ]
                       }
                     ]
+                  },
+                  {
+                    "day": "TUESDAY",
+                    "name": "Pull and Core",
+                    "type": "EXERCISE",
+                    "exercises": [
+                      {
+                        "id": "superman-pulls",
+                        "name": "Superman pulls",
+                        "sets": 3,
+                        "reps": 12,
+                        "order": 1,
+                        "progression": []
+                      }
+                    ]
+                  },
+                  {
+                    "day": "WEDNESDAY",
+                    "name": "Legs",
+                    "type": "EXERCISE",
+                    "exercises": [
+                      {
+                        "id": "squats",
+                        "name": "Bodyweight squats",
+                        "sets": 3,
+                        "reps": 15,
+                        "order": 1,
+                        "progression": []
+                      }
+                    ]
+                  },
+                  {
+                    "day": "THURSDAY",
+                    "name": "Mobility",
+                    "type": "REST",
+                    "exercises": []
+                  },
+                  {
+                    "day": "FRIDAY",
+                    "name": "Full Body",
+                    "type": "REST",
+                    "exercises": []
+                  },
+                  {
+                    "day": "SATURDAY",
+                    "name": "Skill",
+                    "type": "REST",
+                    "exercises": []
                   },
                   {
                     "day": "SUNDAY",

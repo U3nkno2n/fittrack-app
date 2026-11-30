@@ -41,7 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fittrack.app.domain.WorkoutPlanSource
-import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.ui.FitTrackRoute
 import com.fittrack.app.ui.MainViewModel
 import com.fittrack.app.ui.OpeningAnimation
@@ -269,20 +268,18 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
 
     if (setupPreview) {
         SetupScreen(
-            schedule = WeeklySchedule.EMPTY,
             permissionGranted = permissionGranted,
             onRequestPermission = { permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
-            onSave = { goal, schedule ->
-                Log.i("FitTrack", "Setup preview save invoked: goal=$goal days=${schedule.byDayOfWeek.size}")
+            onSave = { goal ->
+                Log.i("FitTrack", "Setup preview save invoked: goal=$goal")
             }
         )
     } else if (!state.setupComplete) {
         SetupScreen(
-            schedule = state.schedule,
             permissionGranted = permissionGranted,
             onRequestPermission = { permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
-            onSave = { goal, schedule ->
-                viewModel.completeSetup(goal, schedule)
+            onSave = { goal ->
+                viewModel.completeSetup(goal)
                 if (permissionGranted) {
                     context.startStepTracking()
                 }

@@ -131,8 +131,40 @@ class FitTrackStateComposerTest {
         assertEquals(1, state.plan.active?.versionNumber)
         assertEquals(today, state.plan.active?.effectiveStart)
         assertEquals(1, state.plan.active?.workoutDayCount)
-        assertEquals(1, state.plan.active?.restDayCount)
+        assertEquals(6, state.plan.active?.restDayCount)
         assertEquals(1, state.plan.active?.exerciseCount)
+        assertTrue(state.plan.active?.missingWeekdays.isNullOrEmpty() == true)
+    }
+
+    @Test
+    fun theWeekShowsTheWorkoutOfTheActivePlan() {
+        val state = compose(catalogue = catalogueWithVersion(effectiveStart = historyStart))
+
+        val monday = state.week.first { it.date == today.with(java.time.DayOfWeek.MONDAY) }
+        val tuesday = state.week.first { it.date == monday.date.plusDays(1) }
+
+        assertEquals("Push", monday.focus)
+        assertEquals(DayType.EXERCISE, monday.dayType)
+        assertEquals("Rest", tuesday.focus)
+        assertEquals(DayType.REST, tuesday.dayType)
+    }
+
+    @Test
+    fun aStoredDayOverrideDoesNotChangeTheWeekOfTheActivePlan() {
+        val monday = today.with(java.time.DayOfWeek.MONDAY)
+        val rows = defaultRows() + DailyActivityEntity(
+            dateEpochDay = monday.toEpochDay(),
+            steps = 0,
+            trackingStatus = TrackingStatus.OK.name,
+            classificationEdited = true,
+            dayTypeOverride = DayType.REST.name
+        )
+
+        val state = compose(rows = rows, catalogue = catalogueWithVersion(effectiveStart = historyStart))
+
+        val day = state.week.first { it.date == monday }
+        assertEquals(DayType.EXERCISE, day.dayType)
+        assertEquals("Push", day.focus)
     }
 
     @Test
@@ -236,7 +268,7 @@ class FitTrackStateComposerTest {
         )
     )
 
-    private fun catalogueWithVersion(): WorkoutPlanCatalogue {
+    private fun catalogueWithVersion(effectiveStart: LocalDate = today): WorkoutPlanCatalogue {
         val definition = sampleDefinition()
         val versionId = "version-1"
         return WorkoutPlanCatalogue(
@@ -248,7 +280,7 @@ class FitTrackStateComposerTest {
                     name = definition.name,
                     description = definition.description,
                     durationWeeks = definition.durationWeeks,
-                    effectiveStart = today,
+                    effectiveStart = effectiveStart,
                     effectiveEnd = null,
                     source = "EDITOR",
                     createdAt = 0L
@@ -297,13 +329,14 @@ class FitTrackStateComposerTest {
                         position = 0
                     )
                 )
-            ),
+            )
+        ) + (2..7).map { day ->
             PlanDayDefinition(
-                dayOfWeek = 7,
+                dayOfWeek = day,
                 name = "Rest",
                 type = DayType.REST,
                 exercises = emptyList()
             )
-        )
+        }
     )
 }

@@ -35,6 +35,7 @@ import com.fittrack.app.domain.WorkoutPlanJson
 import com.fittrack.app.domain.WorkoutPlanResolver
 import com.fittrack.app.domain.WorkoutPlanSource
 import com.fittrack.app.domain.asDefinition
+import com.fittrack.app.domain.asSchedule
 import com.fittrack.app.tracking.markTrackingUnavailable
 import java.time.Clock
 import java.time.LocalDate
@@ -169,11 +170,19 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun completeSetup(goal: Int, schedule: WeeklySchedule) {
+    /**
+     * Stores the first setup of the app.
+     *
+     * The training days are not part of the setup, because the workout plan is the only
+     * authority of the schedule. The built-in programme is the plan of a new installation until
+     * a plan of the user is imported and approved.
+     */
+    fun completeSetup(goal: Int) {
         viewModelScope.launch {
             if (!GoalChoices.isValid(goal)) return@launch
-            if (!schedule.isComplete) return@launch
-            persist("setup") { repository.saveSetup(goal, schedule, currentDate()) }
+            persist("setup") {
+                repository.saveSetup(goal, BodyweightWorkoutSchedule.asSchedule(), currentDate())
+            }
         }
     }
 

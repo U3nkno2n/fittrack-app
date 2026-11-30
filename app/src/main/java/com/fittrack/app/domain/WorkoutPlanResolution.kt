@@ -1,5 +1,6 @@
 package com.fittrack.app.domain
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -104,6 +105,10 @@ class LegacyDayPlanResolver(
  * and checked off on that day. Every other date is resolved through the effective dates of the
  * immutable plan versions.
  *
+ * A plan version is the only authority for the dates that it covers. The legacy weekly schedule
+ * and a stored day override only decide the dates that no version covers, so they can never
+ * change what an imported plan prescribes.
+ *
  * The resolver never forces a weekday to a rest day. A stored plan decides on its own which of
  * its days carry exercises, so a custom plan may prescribe Sunday exercises and may prescribe a
  * Sunday rest day. Only the built-in programme keeps its Sunday full rest day, and it is used
@@ -125,7 +130,9 @@ class WorkoutPlanResolver(
         val day = catalogue.days.firstOrNull {
             it.versionId == version.versionId && it.dayOfWeek == date.dayOfWeek.value
         } ?: return restPlan(version.versionId, week)
-        val dayType = dayTypeOverride ?: day.type
+        // The plan decides what the date prescribes. The legacy weekly schedule and a stored day
+        // override are never allowed to change an imported plan.
+        val dayType = day.type
         val exercises = if (dayType == DayType.REST) {
             emptyList()
         } else {
@@ -139,6 +146,19 @@ class WorkoutPlanResolver(
             programmeWeek = week
         )
     }
+
+    /**
+     * The weekdays that a version does not define.
+     *
+     * Every plan that is imported or saved from now on defines all seven weekdays. A version
+     * that was stored before that rule can miss a weekday, and the app reports it instead of
+     * hiding it.
+     */
+    fun missingWeekdays(version: PlanVersion): List<Int> = DayOfWeek.entries
+        .map { it.value }
+        .filter { dayOfWeek ->
+            catalogue.days.none { it.versionId == version.versionId && it.dayOfWeek == dayOfWeek }
+        }
 
     /** The version that was effective on [date], or null when no stored plan covered it. */
     fun versionFor(date: LocalDate): PlanVersion? =
@@ -211,6 +231,13 @@ class WorkoutPlanResolver(
     private fun legacyPlan(date: LocalDate, dayTypeOverride: DayType?): WorkoutPlan =
         LegacyDayPlanResolver(legacySchedule).resolve(date, dayTypeOverride)
 
+    /**
+     * The plan of a weekday that a stored version does not define.
+     *
+     * Every plan that is imported or saved defines all seven weekdays, so this only happens for
+     * a version that was stored before that rule. Such a version keeps the rest day that it
+     * always had, and the app reports the missing weekday instead of hiding it.
+     */
     private fun restPlan(versionId: String, week: Int): WorkoutPlan = WorkoutPlan(
         dayType = DayType.REST,
         focus = "Rest",
