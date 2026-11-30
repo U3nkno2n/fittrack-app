@@ -100,6 +100,26 @@ fun ActivePlanScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        if (!active?.missingWeekdays.isNullOrEmpty()) {
+            TrailCard {
+                Text(
+                    text = "Incomplete plan",
+                    style = typography.label,
+                    color = colors.warning
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "This plan does not define ${active?.missingWeekdays?.joinToString(", ")}. " +
+                        "Those days stay rest days. Import a plan that describes every weekday to " +
+                        "change that.",
+                    style = typography.caption,
+                    color = colors.muted
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+
         TrailCard {
             DetailRow("Version", active?.versionNumber?.toString() ?: "1")
             DetailRow("Effective from", active?.effectiveStart?.format(dateFormatter) ?: "Start of history")

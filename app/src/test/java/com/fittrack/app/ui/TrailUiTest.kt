@@ -3,14 +3,10 @@ package com.fittrack.app.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -33,6 +29,7 @@ import com.fittrack.app.ui.PlanOverview
 import com.fittrack.app.ui.design.TrailBottomBar
 import com.fittrack.app.ui.design.TrailTab
 import com.fittrack.app.ui.design.TrailTheme
+import com.fittrack.app.ui.screens.ActivePlanScreen
 import com.fittrack.app.ui.screens.SettingsScreen
 import com.fittrack.app.ui.screens.TodayScreen
 import com.fittrack.app.ui.screens.WeekScreen
@@ -40,7 +37,6 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -354,7 +350,7 @@ class TrailUiTest {
     }
 
     @Test
-    fun weekOverrideCanBeEditedAndCleared() {
+    fun theWeekScreenIsAReadOnlyHistoryView() {
         val today = LocalDate.now()
         val week = WeekPlan.build(
             today = today,
@@ -363,79 +359,86 @@ class TrailUiTest {
             historyStart = today.minusDays(7),
             records = listOf(DayRecord(today, 100, TrackingStatus.OK, DayType.REST))
         )
-        val selections = mutableListOf<DayType?>()
-        var openedDate: LocalDate? = null
         composeRule.setContent {
             TrailTheme {
-                WeekScreen(
-                    state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week),
-                    onSetDayType = { date, dayType -> selections += dayType },
-                    onSelectDay = { openedDate = it }
-                )
+                WeekScreen(state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week))
             }
         }
 
-        val todayIndex = today.dayOfWeek.value - 1
-        composeRule.onAllNodesWithText("Edit")[todayIndex].performClick()
-        composeRule.onAllNodes(hasOnlyText("Exercise") and hasClickAction())[0].performClick()
-        composeRule.onAllNodesWithText("Edit")[todayIndex].performClick()
-        composeRule.onNodeWithText("Use saved schedule").performClick()
-
-        composeRule.runOnIdle {
-            assertEquals(listOf(DayType.EXERCISE, null), selections)
-            assertNull(openedDate)
-        }
+        composeRule.onAllNodesWithText("Edit").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Use saved schedule").assertCountEquals(0)
     }
 
     @Test
-    fun settingsScheduleEditingReturnsTheCompleteSchedule() {
-        val schedule = completeSchedule()
-        var selectedSchedule: WeeklySchedule? = null
+    fun theWeekScreenShowsTheWorkoutOfThePlanInsteadOfAManualLabel() {
+        val today = LocalDate.of(2026, 11, 25)
+        val week = WeekPlan.build(
+            today = today,
+            goal = 10_000,
+            schedule = completeSchedule(),
+            historyStart = today.minusDays(7),
+            records = emptyList()
+        )
         composeRule.setContent {
             TrailTheme {
-                SettingsScreen(
-                    state = FitTrackUiState(setupComplete = true, goal = 10_000, schedule = schedule),
-                    permissionGranted = true,
-                    onRequestPermission = {},
-                    onGoalChange = {},
-                    onScheduleChange = { selectedSchedule = it }
-                )
+                WeekScreen(state = FitTrackUiState(setupComplete = true, goal = 10_000, week = week))
             }
         }
 
-        composeRule.onAllNodes(hasText("Rest") and hasClickAction())[0].performClick()
-
-        composeRule.runOnIdle {
-            assertEquals(DayType.REST, selectedSchedule?.typeFor(1))
-            assertEquals(DayType.EXERCISE, selectedSchedule?.typeFor(2))
-            assertEquals(true, selectedSchedule?.isComplete)
-        }
+        composeRule.onNodeWithText("Push / Core").assertIsDisplayed()
+        composeRule.onNodeWithText("Full Rest").assertIsDisplayed()
+        composeRule.onNodeWithText("Exercise").assertDoesNotExist()
+        composeRule.onNodeWithText("Rest").assertDoesNotExist()
     }
 
     @Test
-    fun sundayStaysAFullRestDayInTheSettingsSchedule() {
-        val schedule = completeSchedule()
-        var selectedSchedule: WeeklySchedule? = null
+    fun theActivePlanScreenReportsAnIncompletePlan() {
         composeRule.setContent {
             TrailTheme {
-                SettingsScreen(
-                    state = FitTrackUiState(setupComplete = true, goal = 10_000, schedule = schedule),
-                    permissionGranted = true,
-                    onRequestPermission = {},
-                    onGoalChange = {},
-                    onScheduleChange = { selectedSchedule = it }
+                ActivePlanScreen(
+                    active = ActivePlanUi(
+                        versionId = "v1",
+                        planId = "p1",
+                        name = "Older plan",
+                        description = null,
+                        versionNumber = 1,
+                        effectiveStart = LocalDate.of(2026, 11, 25),
+                        effectiveEnd = null,
+                        durationWeeks = 4,
+                        programmeWeek = 1,
+                        workoutDayCount = 6,
+                        restDayCount = 0,
+                        exerciseCount = 24,
+                        missingWeekdays = listOf("Sunday")
+                    ),
+                    definition = null
                 )
             }
         }
 
+        composeRule.onNodeWithText("Incomplete plan").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(
-            "The built-in programme rests on Sunday. A custom workout plan can prescribe Sunday exercises."
+            "This plan does not define Sunday. Those days stay rest days. Import a plan that " +
+                "describes every weekday to change that."
         ).performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodes(hasText("Rest") and hasClickAction())[6].performClick()
+    }
 
-        composeRule.runOnIdle {
-            assertEquals(DayType.REST, selectedSchedule?.typeFor(7))
+    @Test
+    fun theSettingsScreenHasNoWeeklyScheduleSection() {
+        composeRule.setContent {
+            TrailTheme {
+                SettingsScreen(
+                    state = FitTrackUiState(setupComplete = true, goal = 10_000, schedule = completeSchedule()),
+                    permissionGranted = true,
+                    onRequestPermission = {},
+                    onGoalChange = {}
+                )
+            }
         }
+
+        composeRule.onNodeWithText("Weekly schedule").assertDoesNotExist()
+        composeRule.onNodeWithText("Exercise").assertDoesNotExist()
+        composeRule.onNodeWithText("Rest").assertDoesNotExist()
     }
 
     @Test
@@ -551,18 +554,5 @@ class TrailUiTest {
     private fun completeSchedule(): WeeklySchedule =
         (1..7).fold(WeeklySchedule.EMPTY) { schedule, day ->
             schedule.withType(day, DayType.EXERCISE)
-        }
-
-    /**
-     * Matches a node that shows exactly one text.
-     *
-     * The day row of the week screen is clickable and carries the texts of its children, so the
-     * plain "Exercise" of the day type would also match the row. The edit pills are the only
-     * nodes that show a single text.
-     */
-    private fun hasOnlyText(text: String): SemanticsMatcher =
-        SemanticsMatcher("shows only the text '$text'") { node ->
-            val texts = node.config.getOrNull(SemanticsProperties.Text)
-            texts?.size == 1 && texts[0].text == text
         }
 }

@@ -17,10 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.fittrack.app.domain.DayType
 import com.fittrack.app.domain.GoalChoices
 import com.fittrack.app.domain.TrackingStatus
-import com.fittrack.app.domain.WeeklySchedule
 import com.fittrack.app.ui.FitTrackUiState
 import com.fittrack.app.ui.design.TrailCard
 import com.fittrack.app.ui.design.TrailDivider
@@ -30,7 +28,6 @@ import com.fittrack.app.ui.design.TrailSpace
 import com.fittrack.app.ui.design.TrailStatusLabel
 import com.fittrack.app.ui.design.TrailTheme
 import java.text.NumberFormat
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -47,7 +44,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     notificationsBlocked: Boolean = false,
     onOpenNotificationSettings: () -> Unit = {},
-    onScheduleChange: (WeeklySchedule) -> Unit = {},
     onOpenActivePlan: () -> Unit = {},
     onOpenEditor: () -> Unit = {},
     onOpenPendingSubmissions: () -> Unit = {},
@@ -104,33 +100,10 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(26.dp))
 
-        Text(text = "Weekly schedule", style = typography.body, color = colors.ink)
-        Text(
-            text = "Exercise or Rest for each day. Advisory only, the daily goal always applies.",
-            style = typography.caption,
-            color = colors.muted,
-            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-        )
-
-        WeeklyScheduleRows(
-            schedule = state.schedule,
-            onScheduleChange = onScheduleChange
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "The built-in programme rests on Sunday. A custom workout plan can prescribe " +
-                "Sunday exercises.",
-            style = typography.caption,
-            color = colors.muted
-        )
-
-        Spacer(modifier = Modifier.height(26.dp))
-
         Text(text = "Workout plan", style = typography.body, color = colors.ink)
         Text(
-            text = "Plans live on this device. An imported plan waits for your approval.",
+            text = "The plan decides which days are workout days and which days are rest days. " +
+                "Plans live on this device. An imported plan waits for your approval.",
             style = typography.caption,
             color = colors.muted,
             modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
@@ -201,60 +174,6 @@ fun SettingsScreen(
         InfoRow(label = "Tracking started", value = trackingStartLabel(state.trackingStartedAt))
         InfoRow(label = "History starts", value = historyStartLabel(state.historyStartEpochDay))
     }
-}
-
-@Composable
-private fun WeeklyScheduleRows(
-    schedule: WeeklySchedule,
-    onScheduleChange: (WeeklySchedule) -> Unit
-) {
-    val colors = TrailTheme.colors
-    val typography = TrailTheme.typography
-
-    (1..7).forEach { dayOfWeek ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = weekdayName(dayOfWeek),
-                style = typography.body,
-                color = colors.inkSoft,
-                modifier = Modifier.weight(1f)
-            )
-            if (dayOfWeek == DayOfWeek.SUNDAY.value) {
-                TrailPill(
-                    text = "Rest",
-                    selected = true,
-                    onClick = { onScheduleChange(schedule.withType(dayOfWeek, DayType.REST)) }
-                )
-            } else {
-                TrailPill(
-                    text = "Exercise",
-                    selected = schedule.typeFor(dayOfWeek) == DayType.EXERCISE,
-                    onClick = { onScheduleChange(schedule.withType(dayOfWeek, DayType.EXERCISE)) },
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                TrailPill(
-                    text = "Rest",
-                    selected = schedule.typeFor(dayOfWeek) == DayType.REST,
-                    onClick = { onScheduleChange(schedule.withType(dayOfWeek, DayType.REST)) }
-                )
-            }
-        }
-    }
-}
-
-private fun weekdayName(dayOfWeek: Int): String = when (dayOfWeek) {
-    1 -> "Monday"
-    2 -> "Tuesday"
-    3 -> "Wednesday"
-    4 -> "Thursday"
-    5 -> "Friday"
-    6 -> "Saturday"
-    else -> "Sunday"
 }
 
 @Composable

@@ -376,9 +376,6 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                         )
                         TrailTab.WEEK -> WeekScreen(
                             state = state,
-                            onSetDayType = { date, dayType ->
-                                viewModel.setDayTypeOverride(date, dayType)
-                            },
                             onSelectDay = viewModel::selectDate,
                             onClearHistoricalDate = viewModel::clearHistoricalDate,
                             onExerciseToggle = { date, exerciseId, completed ->
@@ -410,7 +407,6 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
                             onRequestPermission = { permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
                             onOpenNotificationSettings = { context.openNotificationSettings() },
                             onGoalChange = { goal -> viewModel.updateGoal(goal) },
-                            onScheduleChange = { schedule -> viewModel.updateSchedule(schedule) },
                             onOpenActivePlan = { viewModel.openRoute(FitTrackRoute.ActivePlan) },
                             onOpenEditor = { viewModel.openEditor() },
                             onOpenPendingSubmissions = { viewModel.openRoute(FitTrackRoute.PendingSubmissions) },

@@ -103,6 +103,19 @@ private val previewDefinition = WorkoutPlanDefinition(
             )
         ),
         PlanDayDefinition(
+            dayOfWeek = 2,
+            name = "Pull and Core",
+            type = DayType.EXERCISE,
+            exercises = listOf(
+                PlanExerciseDefinition(
+                    id = "superman-pulls",
+                    name = "Superman pulls",
+                    target = ExerciseTarget(sets = 3, repetitions = 12),
+                    position = 0
+                )
+            )
+        ),
+        PlanDayDefinition(
             dayOfWeek = 3,
             name = "Legs",
             type = DayType.EXERCISE,
@@ -114,14 +127,15 @@ private val previewDefinition = WorkoutPlanDefinition(
                     position = 0
                 )
             )
-        ),
+        )
+    ) + (4..7).map { day ->
         PlanDayDefinition(
-            dayOfWeek = 7,
-            name = "Full Rest",
+            dayOfWeek = day,
+            name = if (day == 7) "Full Rest" else "Mobility",
             type = DayType.REST,
             exercises = emptyList()
         )
-    )
+    }
 )
 
 /** A short plan, so that the whole review fits on a small screen. */
@@ -142,14 +156,15 @@ private val previewCompactDefinition = WorkoutPlanDefinition(
                     position = 0
                 )
             )
-        ),
+        )
+    ) + (2..7).map { day ->
         PlanDayDefinition(
-            dayOfWeek = 7,
-            name = "Full Rest",
+            dayOfWeek = day,
+            name = if (day == 7) "Full Rest" else "Rest",
             type = DayType.REST,
             exercises = emptyList()
         )
-    )
+    }
 )
 
 private val previewActivePlan = ActivePlanUi(    versionId = "version-2",

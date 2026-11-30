@@ -3,7 +3,6 @@ package com.fittrack.app.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -30,11 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fittrack.app.domain.DayStatus
-import com.fittrack.app.domain.DayType
 import com.fittrack.app.ui.FitTrackUiState
 import com.fittrack.app.ui.WeekDayUi
 import com.fittrack.app.ui.design.TrailDivider
-import com.fittrack.app.ui.design.TrailPill
 import com.fittrack.app.ui.design.TrailSpace
 import com.fittrack.app.ui.design.TrailTheme
 import java.text.NumberFormat
@@ -48,7 +41,6 @@ private val historyDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy")
 fun WeekScreen(
     state: FitTrackUiState,
     modifier: Modifier = Modifier,
-    onSetDayType: (LocalDate, DayType?) -> Unit = { _, _ -> },
     onSelectDay: (LocalDate) -> Unit = {},
     onClearHistoricalDate: () -> Unit = {},
     onExerciseToggle: (LocalDate, String, Boolean) -> Unit = { _, _, _ -> },
@@ -57,7 +49,6 @@ fun WeekScreen(
     onCloseActivityChart: () -> Unit = {},
     activityChart: (@Composable () -> Unit)? = null
 ) {
-    var editingDate by rememberSaveable { mutableStateOf<Long?>(null) }
     val historicalDay = state.historicalDay
     if (historicalDay != null) {
         BackHandler(onBack = onClearHistoricalDate)
@@ -110,15 +101,7 @@ fun WeekScreen(
             }
             WeekDayRow(
                 day = day,
-                isEditing = editingDate == day.date.toEpochDay(),
-                onToggleEditing = {
-                    editingDate = if (editingDate == day.date.toEpochDay()) null else day.date.toEpochDay()
-                },
-                onSelectDay = onSelectDay,
-                onSetDayType = { date, dayType ->
-                    onSetDayType(date, dayType)
-                    editingDate = null
-                }
+                onSelectDay = onSelectDay
             )
         }
 
@@ -132,107 +115,66 @@ fun WeekScreen(
     }
 }
 
+/**
+ * One day of the week.
+ *
+ * The row is a history entry and not an editor. It shows the steps, the status and the workout
+ * that the active plan prescribed for that date, and it opens the day when it is tapped.
+ */
 @Composable
 private fun WeekDayRow(
     day: WeekDayUi,
-    isEditing: Boolean,
-    onToggleEditing: () -> Unit,
-    onSelectDay: (LocalDate) -> Unit,
-    onSetDayType: (LocalDate, DayType?) -> Unit
+    onSelectDay: (LocalDate) -> Unit
 ) {
     val colors = TrailTheme.colors
     val typography = TrailTheme.typography
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = { onSelectDay(day.date) }
-                )
-                .semantics {
-                    contentDescription = "Open history for ${day.date.format(historyDateFormatter)}"
-                },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.width(58.dp)) {
-                Text(
-                    text = day.dayOfWeek.name.take(3).uppercase(),
-                    style = typography.caption,
-                    color = colors.muted
-                )
-                Text(
-                    text = day.date.dayOfMonth.toString(),
-                    style = typography.title,
-                    color = if (day.isToday) colors.ink else colors.inkSoft
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = NumberFormat.getIntegerInstance().format(day.steps),
-                    style = typography.title,
-                    color = colors.ink
-                )
-                Text(
-                    text = weekStatusLabel(day),
-                    style = typography.caption,
-                    color = if (day.status == DayStatus.TRACKING_GAP) colors.warning else colors.muted
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = if (day.dayType == DayType.REST) "Rest" else "Exercise",
-                    style = typography.body,
-                    color = colors.inkSoft,
-                    textAlign = TextAlign.End
-                )
-                if (day.hasOverride) {
-                    Text(
-                        text = "edited",
-                        style = typography.caption,
-                        color = colors.muted
-                    )
-                }
-                TrailPill(
-                    text = if (isEditing) "Done" else "Edit",
-                    selected = isEditing,
-                    onClick = onToggleEditing,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = { onSelectDay(day.date) }
+            )
+            .semantics {
+                contentDescription = "Open history for ${day.date.format(historyDateFormatter)}"
+            },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.width(58.dp)) {
+            Text(
+                text = day.dayOfWeek.name.take(3).uppercase(),
+                style = typography.caption,
+                color = colors.muted
+            )
+            Text(
+                text = day.date.dayOfMonth.toString(),
+                style = typography.title,
+                color = if (day.isToday) colors.ink else colors.inkSoft
+            )
         }
 
-        if (isEditing) {
-            Row(
-                modifier = Modifier.padding(top = 12.dp, start = 58.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TrailPill(
-                    text = "Exercise",
-                    selected = day.dayType == DayType.EXERCISE,
-                    onClick = { onSetDayType(day.date, DayType.EXERCISE) }
-                )
-                TrailPill(
-                    text = "Rest",
-                    selected = day.dayType == DayType.REST,
-                    onClick = { onSetDayType(day.date, DayType.REST) }
-                )
-            }
-            if (day.hasOverride) {
-                Spacer(modifier = Modifier.height(8.dp))
-                TrailPill(
-                    text = "Use saved schedule",
-                    selected = false,
-                    onClick = { onSetDayType(day.date, null) },
-                    modifier = Modifier.padding(start = 58.dp)
-                )
-            }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = NumberFormat.getIntegerInstance().format(day.steps),
+                style = typography.title,
+                color = colors.ink
+            )
+            Text(
+                text = weekStatusLabel(day),
+                style = typography.caption,
+                color = if (day.status == DayStatus.TRACKING_GAP) colors.warning else colors.muted
+            )
         }
+
+        Text(
+            text = day.focus,
+            style = typography.body,
+            color = colors.inkSoft,
+            textAlign = TextAlign.End
+        )
     }
 }
 
