@@ -287,6 +287,37 @@ partially tracked and not as a full tracking gap. That is the honest classificat
 checklist expected a tracking gap, so the wording of the checklist and of the handover now
 describes both cases.
 
+## Phase K - v1.1 device verification
+
+**Finding.** The v1.0 installation was signed with the release key, so the debug build could not
+be installed over it and the data of the daily use could not be copied: the release build is not
+debuggable and `adb backup` is deprecated on Android 16. The upgrade path was the release
+variant of the current source, installed with `adb install -r` over the existing installation,
+which keeps the database and the settings store and exercises the real Room migration from
+version 4 to version 6.
+
+**Verification.** The migration created the plan tables on the live database and kept every
+stored row: 8 day records, 18 exercise completion rows, the weekly schedule with Saturday and
+Sunday as rest days, the goal of 10,000 steps, the history start and the longest streak of 3
+days were all unchanged. A plan that was shared into the running app arrived as a pending
+submission, the same document shared twice stayed one submission, and two broken documents were
+stored as invalid submissions with the reason of the failure; an unreadable document was
+reported and stored nowhere. A plan that was imported with the file picker arrived as a pending
+submission, and the approval made it active from the chosen date: the week overview then showed
+Sunday as an exercise day for that plan, while the days before the approval kept the built-in
+programme. The rejection left the active plan untouched. The export wrote a document that the
+app can import again, and the editor created a new version while the days that already happened
+kept their plan. The heatmap shows the tracked days, the rest days and the days that were never
+tracked, and a day can be opened from it. The instrumentation tests of the repository run against
+the installed release build after the test package is re-signed with the release key.
+
+**Fix.** The shared plan arrived in a second activity, so the message about the import was shown
+in a hidden window; the activity is a single task now. The exported document was kept in a
+`remember` state, so a rotation while the file picker was open lost it and the export failed; the
+document is built again when the picker returns, and the name of the exported file is cleaned,
+because a plan name may hold characters that a file name must not contain. A saved plan ended
+without a confirmation; it now reports the plan and the date it becomes active.
+
 ## Commits
 
 | Phase | Commit message | Status |
@@ -304,6 +335,9 @@ describes both cases.
 | H | Keep Sunday overrides consistent with the rest day | done |
 | I | Document the v1 release | done |
 | J | Record the physical device verification | done |
+| K | Deliver a shared plan to the running FitTrack window | done |
+| K | Make the plan export survive a rotation | done |
+| K | Confirm a saved plan in the user interface | done |
 
 `git log --oneline` is the source of truth for commit hashes.
 
