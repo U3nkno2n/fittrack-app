@@ -177,7 +177,6 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
     var permissionGranted by remember { mutableStateOf(context.hasActivityPermission()) }
     var notificationGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var tab by rememberSaveable { mutableStateOf(TrailTab.TODAY) }
-    var exportDocument by remember { mutableStateOf<String?>(null) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -214,26 +213,30 @@ private fun FitTrackScreen(setupPreview: Boolean = false, viewModel: MainViewMod
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        val document = exportDocument
         if (uri == null) {
             viewModel.reportPlanFeedback("The export was cancelled.")
-        } else if (document == null) {
+            return@rememberLauncherForActivityResult
+        }
+        val definition = state.plan.activeDefinition
+        if (definition == null) {
             viewModel.reportPlanFeedback("There is no plan to export.")
-        } else {
+            return@rememberLauncherForActivityResult
+        }
+        // The document is built again, so the export also works when the screen was recreated
+        // while the file picker was open.
+        val document = viewModel.exportDocument(definition)
+        if (document != null) {
             viewModel.writeExport(uri, document)
         }
     }
 
     val startExport: (String) -> Unit = { name ->
-        val definition = state.plan.activeDefinition
-        val document = definition?.let { viewModel.exportDocument(it) }
-        if (document == null) {
+        if (state.plan.activeDefinition == null) {
             viewModel.reportPlanFeedback(
                 "There is no custom plan to export yet. The built-in programme is not a plan file."
             )
         } else {
-            exportDocument = document
-            exportLauncher.launch("$name.json")
+            exportLauncher.launch(exportFileName(name))
         }
     }
 
@@ -469,5 +472,27 @@ internal fun Context.startStepTracking() {
     }
 }
 
+/**
+ * The name of the exported plan file.
+ *
+ * A plan name may hold characters that a file name must not contain, for example a slash, so
+ * they are replaced before the file picker is opened.
+ */
+internal fun exportFileName(planName: String): String {
+    val cleaned = planName
+        .replace(Regex("[\\\\/:*?\"<>|]"), "-")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .trim('.')
+    val shortened = cleaned.take(MAX_EXPORT_NAME_LENGTH).trim()
+    val base = if (shortened.any { character -> character.isLetterOrDigit() }) {
+        shortened
+    } else {
+        "fittrack-plan"
+    }
+    return "$base.json"
+}
+
+private const val MAX_EXPORT_NAME_LENGTH = 60
 private const val PERMISSION_POLL_INTERVAL_MS = 15_000L
 private val NAV_BAR_SPACE = 78.dp
