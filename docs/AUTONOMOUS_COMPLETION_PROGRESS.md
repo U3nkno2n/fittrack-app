@@ -318,6 +318,52 @@ document is built again when the picker returns, and the name of the exported fi
 because a plan name may hold characters that a file name must not contain. A saved plan ended
 without a confirmation; it now reports the plan and the date it becomes active.
 
+## Phase L - the imported plan is the only schedule
+
+**Finding.** The app had two schedules that could contradict each other. The imported workout
+plan prescribed the days, but a second, manual weekly schedule in the setup, in the settings and
+in the Week screen could still say something else, and the resolver let a stored day override
+and the legacy schedule win over an approved plan. A weekday that a plan did not describe was
+silently treated as a rest day, so an incomplete plan hid a training day. The Sunday rest day
+was a rule outside of the plan data, so a plan could never prescribe Sunday exercises.
+
+**Fix.**
+
+- `WorkoutPlanJson` rejects a document that does not define all seven weekdays:
+  `plan.days: the plan has to define all seven weekdays. Missing: ...`. The plan editor
+  validates the same rule and can no longer remove a weekday, so a saved plan is always
+  complete.
+- `WorkoutPlanResolver.resolve` gives a stored plan version the sole authority for the dates it
+  covers. The legacy weekly schedule and a stored day override only decide the dates that no
+  version covers, so they can never change what an imported plan prescribes. A snapshot of a
+  finished day still wins for that day, so the history never changes.
+- The Sunday rest day is no longer a rule of the schedule. `WeeklySchedule` has no weekday of
+  its own, the built-in programme keeps its Sunday full rest day as plan data
+  (`BodyweightWorkoutSchedule.asSchedule()` / `asDefinition()`), and a custom plan decides on
+  its own whether Sunday carries exercises.
+- The manual schedule is gone. The setup asks for the step goal and the permission, the settings
+  screen has no schedule section, and the Week screen is a read-only history that shows the
+  focus of the plan of every date.
+- A version that was stored before the seven weekday rule keeps the rest day that it always had
+  and is reported: `WorkoutPlanResolver.missingWeekdays` fills `ActivePlanUi.missingWeekdays`
+  and the plan screen shows an "Incomplete plan" warning.
+
+**Verification.** `JsonPlanAuthorityTest` (12 cases: the plan decides every weekday, the legacy
+schedule cannot override it, a day override cannot override it, the goal applies on a rest day,
+an exercise day needs its exercises, the streaks, the longest streak high-water mark, the legacy
+fallback before the first approval, the effective date of a new plan, the snapshot of a finished
+day, the rejection of an incomplete plan, the completeness of the built-in programme), the
+updated `WorkoutPlanJsonTest`, `WorkoutPlanEditorTest`, `WorkoutPlanResolutionTest`,
+`WorkoutPlanSundayTest`, `WeeklyScheduleTest`, `RoomPersistenceTest`, `FitTrackStateComposerTest`
+and `TrailUiTest`. `:app:testDebugUnitTest` (488 tests, 0 failures), `:app:lintDebug` (0 issues),
+`python3 scripts/verify-room-migration.py` (every migration of the chain, all rows kept) and
+`:app:validateDebugScreenshotTest` (18 reference images).
+
+**Limitation.** The instrumentation tests cannot run against a debug target app on this machine
+(no KVM, no system images), and the protected `MainViewModelMutationTest` therefore stays
+unexecuted. The APIs that it uses (`MainViewModel.updateSchedule`, `setDayTypeOverride`,
+`state.week[].hasOverride`, `state.week[].dayType`) were kept for that reason.
+
 ## Commits
 
 | Phase | Commit message | Status |
@@ -338,6 +384,10 @@ without a confirmation; it now reports the plan and the date it becomes active.
 | K | Deliver a shared plan to the running FitTrack window | done |
 | K | Make the plan export survive a rotation | done |
 | K | Confirm a saved plan in the user interface | done |
+| L | Let the imported plan decide every weekday | done |
+| L | Show the plan instead of a manual schedule | done |
+| L | Cover the plan authority with a regression suite | done |
+| L | Document the single plan authority | done |
 
 `git log --oneline` is the source of truth for commit hashes.
 

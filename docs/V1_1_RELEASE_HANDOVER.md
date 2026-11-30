@@ -5,6 +5,13 @@ The plan import, the plan export, the approval workflow and the training activit
 exercised on the physical phone yet, because this machine has no emulator and no attached
 device. See *Physical-device-tested functionality* below for the exact split.
 
+> **Change after the v1.1 release.** The imported plan is now the only schedule of the app.
+> The manual weekly schedule was removed from the setup, from the settings and from the week
+> screen, a plan document has to define all seven weekdays, and the legacy schedule and a
+> stored day override can no longer change what an approved plan prescribes. See
+> `docs/AUTONOMOUS_COMPLETION_PROGRESS.md`, phase L, and the section "One plan, one schedule"
+> of the `README.md`. The rest of this document describes the state of the v1.1 release.
+
 Release identity:
 
 | | |

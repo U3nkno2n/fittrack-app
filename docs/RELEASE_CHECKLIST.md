@@ -75,6 +75,11 @@ These steps apply to a release that ships the plan import (v1.1 and later).
    that the broken document can be removed from the pending list.
 9. Open the training activity and confirm that the heatmap and the completion rate
    match the recorded check-offs and that a day can be selected with one tap.
+10. Open the Week screen and confirm that every weekday shows the focus of the
+    plan of that date and that no weekday can be edited there. The settings
+    screen has no weekly schedule section any more.
+11. Import a plan document that describes fewer than seven weekdays and confirm
+    that it is refused with the list of the missing weekdays.
 
 ## Data safety
 
@@ -92,6 +97,9 @@ These steps apply to a release that ships the plan import (v1.1 and later).
   cannot rewrite the past.
 - The content hash of a waiting submission is unique, so the same document can
   never wait twice.
+- The approved plan version is the only authority for the dates that it covers.
+  The legacy weekly schedule and a stored day override only decide the dates
+  that no version covers.
 
 ## Known limitations
 

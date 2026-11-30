@@ -13,15 +13,16 @@ server, no advertising and no telemetry.
 - **Daily steps and calories** — reads `TYPE_STEP_COUNTER` and estimates calories at
   `0.035 kcal` per step. The daily goal is chosen during setup (4,000 / 6,000 / 8,000 /
   10,000) and can be changed later in Settings.
-- **Weekly schedule** — the approved bodyweight plan (Monday Push / Core, Tuesday Pull / Core,
-  Wednesday Legs, Thursday Walking / Mobility, Friday Full Body, Saturday Skill / Core /
-  Static Holds, Sunday Full Rest). The user may turn any workout day into a rest day;
-  the built-in programme rests on Sunday, while a custom workout plan decides on its own
-  whether Sunday carries exercises.
-- **Own workout plans** — a plan describes up to seven days with their own name, type
+- **Weekly schedule** — the approved workout plan is the only schedule of the app. The built-in
+  bodyweight programme (Monday Push / Core, Tuesday Pull / Core, Wednesday Legs, Thursday Walking /
+  Mobility, Friday Full Body, Saturday Skill / Core / Static Holds, Sunday Full Rest) is the plan
+  of a new installation and stays in use until a plan of the user is approved. There is no second,
+  manual schedule that could contradict the plan.
+- **Own workout plans** — a plan describes all seven weekdays with their own name, type
   (exercise or rest) and exercises with sets, repetitions or a duration, a rest time and an
-  optional progression between the programme weeks. The built-in plan stays available until a
-  plan is approved.
+  optional progression between the programme weeks. A weekday that a plan does not define is an
+  error and not a rest day, so an incomplete plan can never hide a training day. The built-in plan
+  stays available until a plan is approved.
 - **Plan import** — a plan file is picked from the device with the system file picker, or
   shared into FitTrack from another app. The document is validated completely; every problem
   of the document is reported at once.
@@ -40,11 +41,11 @@ server, no advertising and no telemetry.
   earlier date only changes that date, survives restarts and can be undone.
 - **Day classification** — `COMPLETED`, `PENDING`, `MISSED`, `TRACKING_GAP`, `FUTURE` and
   `OUTSIDE_HISTORY` are derived from the stored steps, the tracking status, the date and the
-  schedule.
+  plan of that date.
 - **Streaks** — the current streak is derived from the days; the longest streak is a permanent
   high-water mark that never decreases, also after a goal change or a historical edit.
-- **History** — the Week screen shows the current week. Every date opens its own dashboard
-  inside the Week section, and Back returns to the week overview.
+- **History** — the Week screen shows the current week as a read-only history. Every date opens
+  its own dashboard inside the Week section, and Back returns to the week overview.
 
 ## Architecture
 
@@ -56,7 +57,7 @@ MainActivity (Compose)
         │      ├── daily_activity        steps, tracking status, day type override
         │      ├── exercise_completion   one row per date and exercise
         │      ├── sensor_state           step counter baseline of this device
-        │      ├── weekly_schedule        exercise or rest per weekday
+        │      ├── weekly_schedule        the legacy fallback of the built-in programme
         │      └── tracking_session       was tracking expected to be running
         ├── WorkoutPlanRepository ── Room (AppDatabase)
         │      ├── workout_plan / workout_plan_version   the plan and its versions
@@ -148,8 +149,9 @@ opts it into the workout rules.
 
 A plan file is a JSON document with a fixed format. It is rejected as a whole when the format
 identifier or the schema version does not match, when a required member is missing, when a
-value has the wrong type or when the programme is inconsistent. Unknown members are rejected
-instead of being dropped, so an import can never lose data silently.
+value has the wrong type or when the programme is inconsistent. A document that does not define
+all seven weekdays is rejected as well. Unknown members are rejected instead of being dropped,
+so an import can never lose data silently.
 
 ```json
 {
@@ -200,6 +202,22 @@ reached; on a rest day the step goal is enough. The resolver never forces a week
 day: only the built-in programme keeps its Sunday full rest day, a custom plan may prescribe
 Sunday exercises and may prescribe a Sunday rest day.
 
+### One plan, one schedule
+
+The plan of a date is the only schedule of that date:
+
+- A date that a stored plan version covers is decided by that version. The legacy weekly
+  schedule and a stored day override can never change what an imported plan prescribes.
+- A date before the first approval is decided by the legacy weekly schedule of the built-in
+  programme, so the history of the v1 installation keeps working unchanged.
+- The built-in programme is a plan like every other plan. Its Sunday full rest day is data of
+  the programme and not a rule that lives outside of it.
+- A version that was stored before the rule that every plan defines all seven weekdays keeps the
+  rest day that it always had, and the app reports the missing weekday on the plan screen
+  instead of hiding it.
+- There is no manual schedule in the app. The setup asks for the step goal and the permission,
+  and the Week screen shows the plan of every date as a read-only history.
+
 ## Database and migrations
 
 Room schema version 6 with the exported schemas in `app/schemas`. Every schema change ships a
@@ -219,8 +237,7 @@ migration to version 6 removes older duplicates of a waiting submission before t
 index is created, so the same document can never wait twice.
 
 `SettingsStore` keeps the last successfully read preferences and replays them when a read
-fails, so a transient DataStore error can never reset the goal, the schedule or the setup
-state.
+fails, so a transient DataStore error can never reset the goal or the setup state.
 
 ## Permissions
 
@@ -302,6 +319,9 @@ forces an uninstall and the loss of the history.
   the current week.
 - An imported plan is only used from its effective start date. The days before that date keep
   the built-in programme, and they are never filled in from the imported plan.
+- A plan version that was stored before the rule that every plan defines all seven weekdays
+  keeps its old rest days for the missing weekdays. The plan screen reports the missing weekday,
+  and a new version of that plan defines every weekday.
 
 ## Release procedure
 
