@@ -252,6 +252,23 @@ class MainViewModelPlanTest {
         assertEquals(1, database.workoutPlanDao().activeVersions().size)
     }
 
+    @Test
+    fun aSavedPlanIsConfirmedWithItsStartDate() = runBlocking {
+        val viewModel = createViewModel()
+
+        viewModel.openEditor()
+        withTimeout(STATE_TIMEOUT_MILLIS) {
+            viewModel.editor.first { state -> state != null }
+        }
+        viewModel.saveEditor()
+
+        val message = withTimeout(STATE_TIMEOUT_MILLIS) {
+            viewModel.feedback.first { feedback -> feedback != null }
+        }!!
+        assertTrue(message.contains("saved"))
+        assertTrue(message.contains("2026-11-25"))
+    }
+
     private fun registerDocument(uri: Uri, text: String) {
         Shadows.shadowOf(context.contentResolver)
             .registerInputStream(uri, ByteArrayInputStream(text.toByteArray()))

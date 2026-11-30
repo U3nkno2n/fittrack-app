@@ -330,6 +330,8 @@ class MainViewModel @JvmOverloads constructor(
             }
             when (outcome) {
                 is ApprovalOutcome.Approved -> {
+                    planFeedback.value =
+                        "The plan was saved. It is active from ${state.effectiveStart.format(ISO_DATE)}."
                     editorState.value = null
                     goBack()
                 }
