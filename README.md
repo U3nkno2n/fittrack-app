@@ -163,7 +163,7 @@ so an import can never lose data silently.
     "durationWeeks": 8,
     "days": [
       {
-        "dayOfWeek": "MONDAY",
+        "day": "MONDAY",
         "name": "Push",
         "type": "EXERCISE",
         "exercises": [
@@ -171,19 +171,39 @@ so an import can never lose data silently.
             "id": "push-ups",
             "name": "Push-ups",
             "sets": 3,
-            "repetitions": 12,
+            "reps": 12,
             "restSeconds": 60,
             "order": 1,
-            "progression": [{ "fromWeek": 1, "toWeek": 8, "repetitions": 16 }]
+            "progression": [{ "fromWeek": 1, "toWeek": 8, "reps": 16 }]
           }
         ]
-      }
+      },
+      { "day": "TUESDAY", "name": "Pull", "type": "EXERCISE",
+        "exercises": [
+          { "id": "pull-ups", "name": "Pull-ups", "sets": 3, "reps": 8, "order": 1 }
+        ] },
+      { "day": "WEDNESDAY", "name": "Legs", "type": "EXERCISE",
+        "exercises": [
+          { "id": "squats", "name": "Bodyweight squats", "sets": 3, "reps": 15, "order": 1 }
+        ] },
+      { "day": "THURSDAY", "name": "Mobility", "type": "REST", "exercises": [] },
+      { "day": "FRIDAY", "name": "Full Body", "type": "EXERCISE",
+        "exercises": [
+          { "id": "burpees", "name": "Burpees", "sets": 3, "reps": 10, "order": 1 }
+        ] },
+      { "day": "SATURDAY", "name": "Skill", "type": "EXERCISE",
+        "exercises": [
+          { "id": "handstands", "name": "Handstand holds", "sets": 3, "durationSeconds": 30, "order": 1 }
+        ] },
+      { "day": "SUNDAY", "name": "Full Rest", "type": "REST", "exercises": [] }
     ]
   }
 }
 ```
 
-The `order` of an exercise is one based in the document. A plan is imported through the system
+The weekday of a day is the member `day`, the target of an exercise is `reps` or
+`durationSeconds`, and a plan that does not describe all seven weekdays is rejected. The
+`order` of an exercise is one based in the document. A plan is imported through the system
 file picker or through the share sheet of another app; both routes end in the same submission
 pipeline. The active plan is exported through the same system file picker, and the written file
 is a document of the same format.
