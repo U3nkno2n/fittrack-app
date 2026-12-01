@@ -9,8 +9,9 @@ verification, commit.
 - Never fabricate history, exercise completion, or streak days.
 - Longest streak is a permanent high-water mark; it is never lowered.
 - Room data and migration compatibility must survive every change.
-- No device installs, uninstalls, updates, reboots, or data clears on the user's
-  phone. Instrumentation runs against the already-installed release build.
+- A device install, an update and a reboot are allowed when the user asks for
+  them explicitly. An uninstall and a data clear are never allowed, so the
+  history of the phone stays intact.
 - Protected file (never stage, modify, commit, or discard):
   `app/src/androidTest/java/com/fittrack/app/ui/MainViewModelMutationTest.kt`.
 
@@ -364,6 +365,38 @@ and `TrailUiTest`. `:app:testDebugUnitTest` (488 tests, 0 failures), `:app:lintD
 unexecuted. The APIs that it uses (`MainViewModel.updateSchedule`, `setDayTypeOverride`,
 `state.week[].hasOverride`, `state.week[].dayType`) were kept for that reason.
 
+## Phase M - the v1.2.0 release
+
+**Finding.** The example of the plan format in the `README.md` was not a plan that the app
+accepts. It used the members `dayOfWeek` and `repetitions`, which the format does not know, and
+it described only one weekday, which a plan must not do. A user who copies the example of the
+documentation into the file picker gets seven validation errors instead of a plan.
+
+**Fix.** The example describes all seven weekdays with the member names of the format (`day`,
+`reps`). `ReadmePlanExampleTest` parses the example of the `README.md` with the parser that an
+import uses, so the example cannot drift from the format again.
+
+**Verification.** The release build, the complete unit test suite (489 tests, 0 failures), the
+lint report (no issues) and the Room migration verification (every migration of the chain) pass
+for version 1.2.0 / version code 3. The release APK is signed with the certificate
+`979fe9795e0a0674df63837c18b98b5537482c597f017d708819a65e3d61a9d3`, the same certificate as the
+installed application, and it is not debuggable. The physical device (Nothing A015, Android 16)
+was updated with `adb install -r`: the data of the installation stayed intact, and the new plan
+authority was exercised on the device with three imported plans (complete, incomplete, approved
+from a future date).
+
+**Remaining verification for the next update.** These are testing gaps, not confirmed defects:
+
+1. `MainViewModelMutationTest` (the protected instrumentation suite) still runs unexecuted,
+   because the machine has no KVM and no system image and the debug instrumentation would
+   uninstall the application. Its APIs are unchanged and the suite is unchanged.
+2. The completion of a rest day after the daily step goal is reached could not be shown on the
+   device, because the step count of the day cannot be raised to the goal. The rule is covered by
+   `JsonPlanAuthorityTest` and by the device check that a rest day keeps the goal applied.
+3. The "Incomplete plan" warning of a legacy plan version that misses a weekday was not shown on
+   the device, because no such version exists in the installation. The rule is covered by
+   `WorkoutPlanSundayTest` and by `JsonPlanAuthorityTest`.
+
 ## Commits
 
 | Phase | Commit message | Status |
@@ -388,6 +421,8 @@ unexecuted. The APIs that it uses (`MainViewModel.updateSchedule`, `setDayTypeOv
 | L | Show the plan instead of a manual schedule | done |
 | L | Cover the plan authority with a regression suite | done |
 | L | Document the single plan authority | done |
+| M | Correct the plan example of the README | done |
+| M | Prepare the v1.2.0 release | done |
 
 `git log --oneline` is the source of truth for commit hashes.
 

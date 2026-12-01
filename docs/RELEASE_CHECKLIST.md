@@ -110,3 +110,8 @@ These steps apply to a release that ships the plan import (v1.1 and later).
 - The Room migrations, the exercise completion over a database reopen and the
   full tracking gap classification are covered by the automated tests only; see
   `docs/V1_RELEASE_HANDOVER.md` for the exact split.
+- The instrumentation suite `MainViewModelMutationTest` runs unexecuted on this
+  machine, the completion of a rest day after the daily step goal was not shown
+  on a device, and the warning of a legacy plan version that misses a weekday
+  was not shown on a device. These are testing gaps, not confirmed defects; see
+  "Phase M" of `docs/AUTONOMOUS_COMPLETION_PROGRESS.md`.
