@@ -21,20 +21,25 @@ no telemetry.
 
 ## Screenshots
 
-<table>
-<tr>
-<td align="center"><img src="docs/review-screenshots/today/today.png" width="240" alt="The Today screen with the steps of the day, the goal progress and the workout of the day" /><br /><sub><strong>Today</strong> · the steps of the day, the estimated calories, the streaks and the workout of the day</sub></td>
-</tr>
-<tr>
-<td align="center"><img src="docs/review-screenshots/week/week-overview.png" width="240" alt="The week overview with the status of every day of the week" /><br /><sub><strong>Week</strong> · the history of the current week, one screen per date</sub></td>
-</tr>
-<tr>
-<td align="center"><img src="docs/review-screenshots/workout-plan/active-plan.png" width="240" alt="The workout plan screen with the active plan version and its programme" /><br /><sub><strong>Workout plan</strong> · the active version, its effective date and the programme of the week</sub></td>
-</tr>
-<tr>
-<td align="center"><img src="docs/review-screenshots/settings/settings.png" width="240" alt="The settings screen with the daily goal, the workout plan and the tracking state" /><br /><sub><strong>Settings</strong> · the daily goal, the plan, the import and the state of the tracking</sub></td>
-</tr>
-</table>
+<div align="center">
+<img src="docs/review-screenshots/today/today.png" width="380" alt="The Today screen with the steps of the day, the goal progress and the workout of the day" /><br />
+<sub><strong>Today</strong> · the steps of the day, the estimated calories, the streaks and the workout of the day</sub>
+</div>
+
+<div align="center">
+<img src="docs/review-screenshots/week/week-overview.png" width="380" alt="The week overview with the status of every day of the week" /><br />
+<sub><strong>Week</strong> · the history of the current week, one screen per date</sub>
+</div>
+
+<div align="center">
+<img src="docs/review-screenshots/workout-plan/active-plan.png" width="380" alt="The workout plan screen with the active plan version and its programme" /><br />
+<sub><strong>Workout plan</strong> · the active version, its effective date and the programme of the week</sub>
+</div>
+
+<div align="center">
+<img src="docs/review-screenshots/settings/settings.png" width="380" alt="The settings screen with the daily goal, the workout plan and the tracking state" /><br />
+<sub><strong>Settings</strong> · the daily goal, the plan, the import and the state of the tracking</sub>
+</div>
 
 ---
 
@@ -77,9 +82,6 @@ no telemetry.
   that is never lowered.
 - **Local-first storage** — Room keeps the activity, the plans and the snapshots, DataStore keeps
   the goal and the streaks. The app works without an account and without a network.
-
-The behaviour of every feature, including the rules around the days before the exercise tracking
-boundary, is described in [Features](docs/FEATURES.md).
 
 ---
 
@@ -285,8 +287,8 @@ of a plan change, the export and the import of an exported plan were exercised o
 Three behaviours are covered by the automated tests only and were not shown on the device. These
 are testing gaps, not confirmed defects:
 
-1. `MainViewModelMutationTest`, the instrumentation suite of the mutations of the view model, runs
-   unexecuted on the build machine: it has no KVM and no system image, and the debug
+1. `MainViewModelMutationTest`, the instrumentation suite of the mutations of the view model, was
+   not executed on the build machine: it has no KVM and no system image, and the debug
    instrumentation would remove the installed application.
 2. The completion of a rest day after the daily step goal was reached could not be shown, because
    the step count of that day cannot be raised to the goal on the device. The rule is covered by
