@@ -185,3 +185,9 @@ val validateReleaseSigning by tasks.registering {
 
 tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }
     .configureEach { dependsOn(validateReleaseSigning) }
+
+// The tests read the documentation, so a change of a document has to run them again.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.file("README.md"))
+    inputs.files(rootProject.fileTree("docs") { include("**/*.md") })
+}

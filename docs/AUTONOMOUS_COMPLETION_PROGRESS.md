@@ -397,6 +397,35 @@ from a future date).
    the device, because no such version exists in the installation. The rule is covered by
    `WorkoutPlanSundayTest` and by `JsonPlanAuthorityTest`.
 
+## Phase N - the documentation of the project
+
+**Finding.** The README of the v1.2.0 release was one file of 350 lines that described the app in
+the order of its implementation: the architecture, the features, the plan format, the build, the
+privacy and the verification status stood next to each other, and the file held no screenshot at
+all. The release page of the project showed nothing of the app.
+
+**Fix.** The README is now the public face of the project: the icon, the four screenshots of the
+app, the features, the rules of a day, the pipeline of the tracking, the plan format, the
+installation with the checksum of the published APK, the privacy and the verification status. The
+detail moved into the `docs` folder:
+
+- `docs/FEATURES.md` — the behaviour of every feature, the day classification, the completion rules
+  and the streaks.
+- `docs/ARCHITECTURE.md` — the layers, the components, the tracking pipeline and the migrations.
+- `docs/WORKOUT_PLANS.md` — the JSON format, the validation and the approval workflow.
+- `docs/BUILDING.md` — the prerequisites, the build, the tests, the signing and the update.
+- `docs/PRIVACY.md` — the permissions, the stored data and the backup behaviour.
+
+`DocumentationReferenceTest` checks every local reference of the README and of the documents of the
+`docs` folder against the files of the repository and every anchor against the headings of its
+document. The documents are declared as an input of the test task, so a change of a document runs
+the check again. A reference to a removed file fails the test: the red-green check breaks the path
+of one screenshot and the test fails with the name of the missing file.
+
+**Verification.** `:app:testDebugUnitTest` (491 tests, 0 failures), `:app:lintDebug` (0 issues),
+`python3 scripts/verify-room-migration.py` (every migration of the chain, all rows kept) and
+`:app:validateDebugScreenshotTest` (the reference images of the screens).
+
 ## Commits
 
 | Phase | Commit message | Status |
@@ -423,6 +452,8 @@ from a future date).
 | L | Document the single plan authority | done |
 | M | Correct the plan example of the README | done |
 | M | Prepare the v1.2.0 release | done |
+| N | Rewrite the README and split the documentation | done |
+| N | Keep the references of the documentation valid | done |
 
 `git log --oneline` is the source of truth for commit hashes.
 
